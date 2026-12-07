@@ -10,6 +10,11 @@ assert.ok(migration, 'Rev 3.9.11 migration is present');
 await db.exec(readFileSync(fixture, 'utf8'));
 await db.exec(readFileSync(new URL(migration, migrations), 'utf8'));
 
+const mentionMigration = readdirSync(migrations).find(name => name.endsWith('_rev_3_9_12_chat_mentions.sql'));
+assert.ok(mentionMigration);
+await db.exec('create publication supabase_realtime');
+await db.exec(readFileSync(new URL(mentionMigration, migrations), 'utf8'));
+
 const uuid = n => '00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [admin, member, outsider, suspended, message, reply, submission, child, foreign, noPermission] =
   Array.from({length:10}, (_,i) => uuid(i+1));
@@ -103,6 +108,17 @@ assert.equal((await rows('select request_details from public.tasks where id=$1',
 await asUser(outsider,'outsider');
 assert.deepEqual(await unread(),[]);
 assert.equal((await rows('select * from storage.objects')).length,0);
+await asUser(outsider,'outsider');
+assert.deepEqual(await rows('select * from public.centurian_mention_candidates($1)',[a]),[]);
+await asUser(admin,'admin');
+const mentioned = uuid(30);
+await send(a,mentioned,'Check @member and @MEMBER. Skip member@butterfieldsigns.co.uk and @suspended.');
+assert.deepEqual(await send(a,mentioned,'Check @member'),[{id:mentioned}]);
+assert.equal((await rows('select * from public.centurian_chat_mentions')).length,0);
+await asUser(member,'member');
+assert.deepEqual(await rows('select message_id from public.centurian_chat_mentions'),[{message_id:mentioned}]);
+await db.query('update public.centurian_chat_mentions set read_at=now() where message_id=$1',[mentioned]);
+assert.equal((await rows('select * from public.centurian_chat_mentions where read_at is null')).length,0);
 await asUser(admin,'admin');
 await db.query('delete from public.centurian_space_members where space_id=$1 and email=$2',[a,email('member')]);
 await asUser(member,'member');
@@ -110,5 +126,6 @@ assert.equal((await rows('select * from public.centurian_messages')).length,0);
 assert.equal((await rows('select * from public.centurian_project_files')).length,0);
 assert.equal((await rows('select * from storage.objects')).length,0);
 assert.deepEqual(await unread(),[]);
+assert.equal((await rows('select * from public.centurian_chat_mentions')).length,0);
 console.log('Database regression passed: storage RLS, rollback, retry, replies, unread cursors, task/subtask linkage, completion and membership removal.');
 await db.close();
