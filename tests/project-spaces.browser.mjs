@@ -35,7 +35,7 @@ try {
         task_departments:[{name:'General',active:true}], task_types:[{name:'Task',active:true}],
         centurian_spaces:[{id:space,name:'Sample site'}], centurian_space_tasks:[],
         centurian_messages:[{id:source,space_id:space,author:'member@butterfieldsigns.co.uk',body:'Check the site drawings',created_at:now}],
-        centurian_project_files:[]
+        centurian_project_files:[],centurian_chat_mentions:[]
       };
       const channels = new Set();
       const uploads = new Map();
@@ -49,6 +49,7 @@ try {
         limit(n) {this.take=n;return this;}
         range(a,b) {this.skip=a;this.take=b-a+1;return this;}
         eq(field,value) {this.filters.push(row=>row[field]===value);return this;}
+        is(field,value) {this.filters.push(row=>row[field]===value);return this;}
         in(field,values) {this.filters.push(row=>values.includes(row[field]));return this;}
         maybeSingle() {this.one=true;return this;}
         update(payload) {this.payload=payload;return this;}
@@ -73,6 +74,7 @@ try {
         }),
         removeChannel(channel){channels.delete(channel);},
         async rpc(name,args) {
+          if (name==='centurian_mention_candidates') return ok([{handle:'member',display_name:'Project Member'}]);
           if (name==='task_admin') return ok(true);
           if (name==='centurian_unread_spaces') return ok(unread ? [{space_id:space}] : []);
           if (name==='centurian_mark_space_read') {unread=false;return ok(null);}
@@ -119,7 +121,23 @@ try {
   await nav(/Project Spaces/).click();
   await waitText('Check the site drawings');
 
+  await page.evaluate(() => {
+    const source = window.fixture.data.centurian_messages[0];
+    window.fixture.data.centurian_chat_mentions.push({
+      message_id:source.id,space_id:source.space_id,author:source.author,
+      created_at:source.created_at,recipient:'admin@butterfieldsigns.co.uk',read_at:null
+    });
+    window.fixture.emit('centurian_chat_mentions');
+  });
+  await page.locator('#bellCount').waitFor();
+  await page.locator('#bell').click();
+  await page.getByRole('button',{name:/mentioned you/}).click();
+  await waitText('Check the site drawings');
+  assert.ok(await page.evaluate(() => window.fixture.data.centurian_chat_mentions[0].read_at));
   const composer = page.getByRole('textbox',{name:'Message',exact:true});
+  await composer.fill('@proj');
+  await exactButton('Project Member (@member)').click();
+  assert.equal(await composer.inputValue(),'@member ');
   await composer.fill('Draft with a file');
   await page.locator('.project-upload input[type=file], .spaces-grid input[type=file]').setInputFiles({
     name:'drawing.txt',mimeType:'text/plain',buffer:Buffer.from('drawing')

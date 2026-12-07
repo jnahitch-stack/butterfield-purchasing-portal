@@ -8,7 +8,7 @@
 .project-task-item .space-task{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .project-task-item .space-task strong{flex:1 1 220px}
 .chat-compose textarea[readonly]{opacity:.8}
-</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Rev 3.9.11 · live beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
+</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Rev 3.9.12 · live beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
 <script type="module">
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm";
 'use strict';
@@ -158,8 +158,8 @@ function quickEdit(button, task, key, autoSave = true) {
     if (event.key==='Escape' && !saving) {event.preventDefault(); cancel.click();}
   };
 }
-function activeNotifications(){return notifications.filter(n=>{let t=rows.find(x=>x.id===n.task_id);return t&&openTask(t)})}function renderBell(){const n=activeNotifications().filter(x=>!x.read_at).length+unreadSpaces.size;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n}
-$('bell').onclick=()=>{show('<header><h3>Notifications</h3><button id="close" class="secondary">Close</button></header><div id="unreadProjects"></div><h4>New allocations</h4><p class="muted">Your assignment history</p><button class="secondary" id="markAll">Mark all read</button><div id="noticeList"></div>');if (unreadSpaces.size) $('unreadProjects').append(actionButton(
+function activeNotifications(){return notifications.filter(n=>{let t=rows.find(x=>x.id===n.task_id);return t&&openTask(t)})}function renderBell(){const n=activeNotifications().filter(x=>!x.read_at).length+unreadSpaces.size+chatMentions.length;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n}
+$('bell').onclick=()=>{show('<header><h3>Notifications</h3><button id="close" class="secondary">Close</button></header><div id="chatMentions"></div><div id="unreadProjects"></div><h4>New allocations</h4><p class="muted">Your assignment history</p><button class="secondary" id="markAll">Mark all read</button><div id="noticeList"></div>');drawChatMentions();if (unreadSpaces.size) $('unreadProjects').append(actionButton(
   unreadSpaces.size+' unread project conversation'+(unreadSpaces.size===1?'':'s'), () => {
     $('modal').close();
     view='Project Spaces'; selectedSpace=[...unreadSpaces][0]; spaceTab='chat';
@@ -347,6 +347,96 @@ function projectSubmissionControls(draft, error, redraw) {
   });
 }
 
+let chatMentions = [], chatMentionSequence = 0;
+async function refreshChatMentions() {
+  const sequence = ++chatMentionSequence;
+  try {
+    const data = await readPages(() => db.from('centurian_chat_mentions')
+      .select('message_id,space_id,author,created_at').is('read_at',null)
+      .order('created_at',{ascending:false}).order('message_id'));
+    if (sequence !== chatMentionSequence) return;
+    chatMentions = data;
+    renderBell();
+    drawChatMentions();
+  } catch (failure) {
+    console.warn('Chat mentions unavailable', failure.message);
+  }
+}
+
+function drawChatMentions() {
+  const target = $('chatMentions');
+  if (!target) return;
+  target.replaceChildren();
+  if (!chatMentions.length) return;
+  target.append(makeEl('h4','Chat mentions'));
+  for (const mention of chatMentions) {
+    const button = actionButton(personName(mention.author)+' mentioned you · '+
+      new Date(mention.created_at).toLocaleString('en-GB'), async () => {
+      button.disabled = true;
+      try {
+        check(await db.from('centurian_chat_mentions').update({read_at:new Date().toISOString()})
+          .eq('message_id',mention.message_id).eq('recipient',actor));
+        chatMentionSequence++;
+        chatMentions = chatMentions.filter(item => item.message_id !== mention.message_id);
+        renderBell();
+        $('modal').close();
+        selectedSpace = mention.space_id;
+        requestedMessage = {space:mention.space_id,id:mention.message_id};
+        view = 'Project Spaces';
+        spaceTab = 'chat';
+        render();
+      } catch (failure) {
+        button.disabled = false;
+        notice(failure.message);
+      }
+    });
+    target.append(button);
+  }
+}
+
+function mountMentionPicker(input, holder, spaceId, draft) {
+  let activeRequest = 0, candidates;
+  const picker = makeEl('div',undefined,'chat-actions');
+  picker.setAttribute('aria-label','Mention a project participant');
+  holder.append(picker);
+  input.placeholder = 'Write a message… Use @ to mention someone';
+  async function suggest() {
+    const request = ++activeRequest;
+    picker.replaceChildren();
+    if (input.readOnly) return;
+    const end = input.selectionStart;
+    const token = input.value.slice(0,end).match(/(?:^|[^\w+@.-])@([\w+.-]*)$/);
+    if (!token) return;
+    try {
+      candidates ??= check(await db.rpc('centurian_mention_candidates',{p_space:spaceId}));
+    } catch (failure) {
+      if (request === activeRequest) picker.textContent = 'Could not load project participants.';
+      return;
+    }
+    if (request !== activeRequest || !input.isConnected || input.readOnly) return;
+    const term = token[1].toLowerCase();
+    for (const person of candidates.filter(item => item.handle.includes(term) ||
+      item.display_name.toLowerCase().includes(term)).slice(0,8)) {
+      picker.append(actionButton(person.display_name+' (@'+person.handle+')', () => {
+        input.setRangeText('@'+person.handle+' ', end-token[1].length-1, end,'end');
+        draft.text = input.value;
+        picker.replaceChildren();
+        input.focus();
+      }));
+    }
+  }
+  input.addEventListener('input', suggest);
+  input.addEventListener('click', suggest);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {activeRequest++; picker.replaceChildren();}
+    if (event.key === 'ArrowDown' && picker.firstElementChild) {
+      event.preventDefault();
+      picker.firstElementChild.focus();
+    }
+  });
+  return () => {activeRequest++; picker.replaceChildren();};
+}
+
 async function refreshUnreadSpaces() {
   if (!actor) return;
   const sequence = ++unreadSequence;
@@ -363,7 +453,7 @@ async function refreshUnreadSpaces() {
 
 function scheduleUnreadRefresh() {
   clearTimeout(unreadTimer);
-  unreadTimer = setTimeout(refreshUnreadSpaces, 250);
+  unreadTimer = setTimeout(() => {refreshUnreadSpaces(); refreshChatMentions();}, 250);
 }
 
 function drawSpaceUnread() {
@@ -475,6 +565,7 @@ function messagePanel(root, key, id, space = null) {
   form.append(input, submit);
   if (revise) form.append(revise);
   root.append(older, log, latest, reply, form, holder, error);
+  const clearMentions = isSpace ? mountMentionPicker(input, holder, id, draft) : null;
   const pick = isSpace ? attachPicker(root, holder, error, draft) : null;
   const active = () => root.isConnected && (isSpace || $('modal').open);
   const atBottom = () => log.scrollHeight-log.clientHeight-log.scrollTop < 24;
@@ -598,6 +689,7 @@ function messagePanel(root, key, id, space = null) {
   form.onsubmit = async event => {
     event.preventDefault();
     const body = draft.text.trim();
+    clearMentions?.();
     if (draft.sending || (!body && !draft.files.length)) return;
     draft.sending = true;
     redraw();
@@ -815,6 +907,7 @@ function startRealtime() {
     });
   }
   realtimeChannel.on('postgres_changes',{event:'INSERT',schema:'public',table:'centurian_messages'},scheduleUnreadRefresh);
+  realtimeChannel.on('postgres_changes',{event:'*',schema:'public',table:'centurian_chat_mentions',filter:'recipient=eq.'+actor},scheduleUnreadRefresh);
   realtimeChannel.subscribe(status => {
     connectionState(!navigator.onLine?'Offline':status==='SUBSCRIBED'?'Live':'Reconnecting');
     if (status==='SUBSCRIBED') {scheduleSync(); scheduleUnreadRefresh();}
