@@ -1,0 +1,17 @@
+import {createClient} from "npm:@supabase/supabase-js@2.89.0";
+const origin="https://calm-lake-a985.jnahitch.workers.dev";
+const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"};
+const out=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+Deno.serve(async req=>{if(req.method==="OPTIONS")return new Response(null,{headers:cors});if(req.method!=="POST")return out({error:"Method not allowed"},405);
+try{const token=req.headers.get("Authorization")?.match(/^Bearer (.+)$/i)?.[1];if(!token)return out({error:"Sign in required"},401);
+const url=Deno.env.get("SUPABASE_URL")!, key=Deno.env.get("SUPABASE_ANON_KEY")!, secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const caller=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+const {data:u,error:ue}=await caller.auth.getUser(token);if(ue||!u.user)return out({error:"Sign in required"},401);
+const {data:allowed,error:ae}=await caller.rpc("task_admin");if(ae||allowed!==true)return out({error:"Administrator required"},403);
+const body=await req.json(),email=String(body.email||"").trim().toLowerCase();if(!/^[^@\s]+@butterfieldsigns\.co\.uk$/.test(email)||email===u.user.email)return out({error:"Use another employee company email"},400);
+const {data:member,error:me}=await caller.from("task_members").select("email,active").eq("email",email).maybeSingle();if(me||!member?.active)return out({error:"Activate and configure employee permissions first"},400);
+const service=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+const {data,error}=await service.auth.admin.generateLink({type:"invite",email});if(error)return out({error:"Invitation could not be generated. Existing accounts should use their normal sign-in."},409);
+const hash=data.properties?.hashed_token;if(!hash)return out({error:"Invitation token unavailable"},500);
+return out({link:origin+"/centurian/#invite="+encodeURIComponent(hash)});
+}catch{return out({error:"Invitation service failed"},500);}});
