@@ -13,5 +13,5 @@ const {data:member,error:me}=await caller.from("task_members").select("email,act
 const service=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
 const {data,error}=await service.auth.admin.generateLink({type:"invite",email});if(error)return out({error:"Invitation could not be generated. Existing accounts should use their normal sign-in."},409);
 const hash=data.properties?.hashed_token;if(!hash)return out({error:"Invitation token unavailable"},500);
-return out({link:origin+"/centurian/#invite="+encodeURIComponent(hash)});
+return out({link:origin+"/#invite="+encodeURIComponent(hash)});
 }catch{return out({error:"Invitation service failed"},500);}});
