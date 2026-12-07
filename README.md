@@ -1,0 +1,1 @@
+# Centurian commercial workspace\nProduction static assets backed by Supabase. Original purchasing prototype remains in Git history.\n
