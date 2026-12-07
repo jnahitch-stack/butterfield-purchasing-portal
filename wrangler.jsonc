@@ -1,0 +1,9 @@
+{
+  "name": "calm-lake-a985",
+  "compatibility_date": "2026-12-07",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./centurian-preview"
+  }
+}

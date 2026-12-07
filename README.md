@@ -1,0 +1,1 @@
+# Centurian Rev 3 preview\nIsolated browser-only demo. No real company data, credentials or database writes. The prior purchasing implementation is retained on main and in repository history. Test request intake, routing and linked review actions before integrating with the live Supabase database.\n
