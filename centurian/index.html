@@ -8,15 +8,56 @@
 .project-task-item .space-task{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .project-task-item .space-task strong{flex:1 1 220px}
 .chat-compose textarea[readonly]{opacity:.8}
-</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Rev 3.9.12 · live beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
+
+.beta-form,.beta-action,.beta-project{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.beta-form label{display:inline-block}.beta-row{display:grid;grid-template-columns:180px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid #d5e1ee}
+.beta-track{position:relative;min-height:35px;background:repeating-linear-gradient(90deg,#eaf1f8 0,#eaf1f8 1px,transparent 1px,transparent var(--day))}
+.beta-tick{position:absolute;top:8px;color:#405c78}.beta-bar{position:absolute;top:5px;min-width:18px;white-space:nowrap;background:#31547b;color:white;border-radius:4px;padding:3px 10px;cursor:grab;touch-action:none}
+.beta-grip{position:absolute;top:0;bottom:0;width:8px;background:#0003;cursor:ew-resize}.beta-grip.start{left:0}.beta-grip.finish{right:0}
+.beta-expanded{padding:8px 16px;background:#f3f7fa;border-left:3px solid #31547b}
+
+body{font:14px Arial,sans-serif;background:#f6f5f3;color:#252932}
+aside{width:165px;background:#fff;color:#252932;border-right:1px solid #deddda;padding:14px 8px}
+aside nav button{color:#252932;padding:8px}aside nav button.active{background:#f5e7e9;color:#b82032}
+main{margin-left:165px;background:#f6f5f3}h2{font-size:25px}h3{font-size:17px}
+.beta-overflow{max-width:100%;overflow:auto;background:#fff;border:1px solid #deddda}
+.beta-home{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.beta-home section,.beta-summary{background:#fff;border:1px solid #deddda;padding:10px}
+.beta-home button{display:block;margin:4px 0;text-align:left}
+.beta-summary{display:flex;gap:16px;flex-wrap:wrap}.beta-summary>div{min-width:120px}
+.beta-row{grid-template-columns:230px minmax(0,1fr);gap:0;min-height:70px;padding:0}
+.beta-label{position:sticky;left:0;z-index:6;background:#fff;border-right:1px solid #deddda;padding:4px}
+.beta-label button{padding:3px 5px}.beta-track{align-self:stretch;min-height:40px;isolation:isolate}
+.beta-weekend{position:absolute;top:0;bottom:0;background:#deddda70;pointer-events:none}
+.beta-marker{position:absolute;top:0;bottom:0;border-left:2px dashed #8055a5;color:#64407e;white-space:nowrap;font-size:11px;pointer-events:none}
+.beta-marker.target{border-color:#b82032;color:#a71930}
+.beta-source-marker{position:absolute;top:6px;color:#9a5700;z-index:4}.beta-source-marker.actual{top:42px;color:#296744}.beta-bar.locked{background:#296744;cursor:default}.beta-trace{position:absolute;top:41px;height:7px;border:1px dashed #596674;background:#dde5ed;pointer-events:none}
+.beta-bar{top:19px;z-index:3;min-width:16px;min-height:18px;background:#31547b;color:white;white-space:nowrap}
+.beta-expanded{border:1px solid #deddda;border-left:3px solid #b82032;background:#faf9f7;max-width:calc(100vw - 225px)}
+.beta-action{border-bottom:1px solid #deddda;padding:3px 0;margin:0}.beta-action>button:first-child{min-width:200px;text-align:left}
+.beta-form input:not([type=checkbox]),.beta-form select{width:auto;max-width:min(100%,16rem)}
+.beta-form input[type=number]{max-width:6rem}
+.beta-form h4{flex-basis:100%;margin:6px 0}
+.beta-form label{margin:0}.beta-form textarea{width:min(44vw,440px);min-width:180px;display:block}
+.beta-action input[type=checkbox],.beta-form input[type=checkbox]{width:auto;margin:0 4px}
+.beta-expanded h3,.beta-expanded h4{margin:8px 0}
+@media(max-width:720px){aside{width:100%;position:static;height:auto}main{margin-left:0}.beta-home{grid-template-columns:1fr}.beta-expanded{max-width:calc(100vw - 45px)}}
+</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Centurian · Pre-construction beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
 <script type="module">
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm";
 'use strict';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const db=createClient("https://qojzhtkqigygwqzatkqc.supabase.co","sb_publishable_UVQZEFO7ZvItM4ctNpDnuQ_VMputpJv");
+const betaConfig = await fetch('./beta-config.json', {cache:'no-store'}).then(response => {
+  if (!response.ok) throw Error('Isolated beta configuration is missing');
+  return response.json();
+});
+if (!betaConfig.url || !betaConfig.publishableKey || (/qojzhtkqigygwqzatkqc/i.test(betaConfig.url) && location.hostname!=='calm-lake-a985.jnahitch.workers.dev')) {
+  throw Error('An isolated beta backend is required');
+}
+const db=createClient(betaConfig.url,betaConfig.publishableKey);
 let depts=['Estimating','Procurement','Projects','General'], types=['Task','Tender','RFQ','RFP'], catalogues={}; const states=['To do','In progress','Waiting','Complete','Cancelled'], domain=/^[^@\s]+@butterfieldsigns\.co\.uk$/i;
 let actor='',admin=false,view='Work Management',scope='all',rows=[],routes=[],notifications=[],members=[],me=null,filters={department:'',owner:'',status:'Open',q:'',kind:'',priority:'',from:'',to:''},editing=null,busy=false,myRequests=false;
-const navs=['Work Management','Project Spaces','Reviews','Private Tasks','Settings','Users & Permissions','Archive'];
+const navs=['Projects','Work Management','Project Spaces','Reviews','Private Tasks','Settings','Users & Permissions','Archive'];
 let sortKey='',sortDirection=1;let personnel=[];let inlineParent=null;let layout='calendar',month=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date()).slice(0,7),expanded=new Set();
 const ordinaryChildren=t=>rows.filter(x=>x.parent_id===t.id&&!x.archived_at&&!['Review','Escalation'].includes(x.request_type));
 const isMaster=t=>String(t.notes||'').startsWith('Master task consolidation 2026-12-07:')||ordinaryChildren(t).length>0;
@@ -28,7 +69,7 @@ const overdue=t=>openTask(t)&&t.due&&t.due<today();
 function stagnant(t){let d=new Date(t.updated_at),n=0;while(d<new Date()&&n<5){d.setDate(d.getDate()+1);if(d<=new Date()&&d.getDay()!==0&&d.getDay()!==6)n++}return openTask(t)&&n>=5}
 function notice(s){$('notice').textContent=s}
 function check(r){if(r.error)throw Error(r.error.message);return r.data}
-async function refresh(){if(!actor)return;try{if(!admin){me=await check(await db.from('task_members').select('*').eq('email',actor).maybeSingle());if(!me?.active){await db.auth.signOut();location.reload();return}}else{members=await check(await db.from('task_members').select('*').order('display_name'))}personnel=await check(await db.from('task_personnel').select('*').order('display_name'));rows=await readPages(() => db.from('tasks').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}));catalogues.departments=await check(await db.from('task_departments').select('*').order('name'));catalogues.types=await check(await db.from('task_types').select('*').order('name'));depts=catalogues.departments.map(x=>x.name);types=catalogues.types.filter(x=>x.active&&!['Review','Escalation'].includes(x.name)).map(x=>x.name);routes=await check(await db.from('task_routing').select('*').order('route'));notifications=await check(await db.from('task_notifications').select('*').order('created_at',{ascending:false}).limit(200));renderBell();if(!$('modal').open&&!$('content').contains(document.activeElement))render();notice('Live workspace · '+actor+(admin?' · Administrator':''))}catch(e){notice(e.message)}}
+async function refresh(){if(!actor)return;try{await fetchBetaProjects();if(!admin){me=await check(await db.from('task_members').select('*').eq('email',actor).maybeSingle());if(!me?.active){await db.auth.signOut();location.reload();return}}else{members=await check(await db.from('task_members').select('*').order('display_name'))}personnel=await check(await db.from('task_personnel').select('*').order('display_name'));rows=await readPages(() => db.from('tasks').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}));catalogues.departments=await check(await db.from('task_departments').select('*').order('name'));catalogues.types=await check(await db.from('task_types').select('*').order('name'));depts=catalogues.departments.map(x=>x.name);types=catalogues.types.filter(x=>x.active&&!['Review','Escalation'].includes(x.name)).map(x=>x.name);routes=await check(await db.from('task_routing').select('*').order('route'));notifications=await check(await db.from('task_notifications').select('*').order('created_at',{ascending:false}).limit(200));renderBell();if(!$('modal').open&&!$('content').contains(document.activeElement))render();notice('Live workspace · '+actor+(admin?' · Administrator':''))}catch(e){notice(e.message)}}
 async function readPages(buildQuery) {
   const result = [], size = 200;
   while (true) {
@@ -37,9 +78,9 @@ async function readPages(buildQuery) {
     if (page.length < size) return result;
   }
 }
-function render(){ $('title').textContent=view;$('nav').innerHTML=navs.filter(n=>admin||(!['Private Tasks','Settings','Reviews','Users & Permissions','Archive'].includes(n)&&(n!=='RFQ Register'||permit('can_rfq'))&&(n!=='RFP Register'||permit('can_rfp'))&&(n!=='My Requests'||permit('can_view_own')))).map(n=>'<button data-nav="'+n+'" class="'+(n===view?'active':'')+'">'+n+'</button>').join('')+'<hr><button id="logout">Sign out</button>';$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('nav').querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;render()});$('new').hidden=!permit('can_submit')||['Archive','Users & Permissions','Settings','Project Spaces'].includes(view);drawSpaceUnread();let all=rows.filter(t=>!t.private&&!t.archived_at), live=all.filter(t=>!isMaster(t)&&openTask(t));
+function render(){ $('title').textContent=view;$('nav').innerHTML=navs.filter(n=>admin||(!['Private Tasks','Settings','Reviews','Users & Permissions','Archive'].includes(n)&&(n!=='RFQ Register'||permit('can_rfq'))&&(n!=='RFP Register'||permit('can_rfp'))&&(n!=='My Requests'||permit('can_view_own')))).map(n=>'<button data-nav="'+n+'" class="'+(n===view?'active':'')+'">'+n+'</button>').join('')+'<hr><button id="logout">Sign out</button>';$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('nav').querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;render()});$('new').hidden=!permit('can_submit')||['Archive','Users & Permissions','Settings','Project Spaces','Projects'].includes(view);drawSpaceUnread();let all=rows.filter(t=>!t.private&&!t.archived_at), live=all.filter(t=>!isMaster(t)&&openTask(t));
 $('metrics').innerHTML=[['Open tasks',live.length],['Unallocated',live.filter(t=>!ownerKey(t)).length],['Overdue',live.filter(overdue).length],['Stagnant',live.filter(stagnant).length],['Master tasks',all.filter(isMaster).length]].map(([l,n])=>'<div class="metric"><span class="muted">'+l+'</span><strong>'+n+'</strong></div>').join('');
-if(view==='Project Spaces'){renderSpaces();return}if(view==='Users & Permissions'){renderMembers();return}if(view==='Archive'){renderArchive();return}if(view==='Settings'){if(!admin)return;$('content').innerHTML='<h3>Automatic routing</h3><p class="muted">Enter verified employee email addresses. Blank means unallocated. Existing tasks are not reassigned.</p><form id="routing">'+routes.map(r=>'<label>'+esc(r.route)+'</label><input type="email" name="'+esc(r.route)+'" value="'+esc(r.owner||'')+'">').join('')+'<p><button class="primary">Save routing</button></p></form>'; $('routing').onsubmit=async e=>{e.preventDefault();try{const entries=[...new FormData(e.target)];for(let [k,v] of entries)if(v&&!domain.test(v))throw Error('Use a Butterfields email address.');for(let [k,v] of entries)await check(await db.from('task_routing').update({owner:v.trim().toLowerCase()||null}).eq('route',k));await refresh()}catch(e){notice(e.message)}};renderCatalogues();return}
+if(view==='Projects'){renderBetaProjects();return}if(view==='Project Spaces'){renderSpaces();return}if(view==='Users & Permissions'){renderMembers();return}if(view==='Archive'){renderArchive();return}if(view==='Settings'){if(!admin)return;$('content').innerHTML='<h3>Automatic routing</h3><p class="muted">Enter verified employee email addresses. Blank means unallocated. Existing tasks are not reassigned.</p><form id="routing">'+routes.map(r=>'<label>'+esc(r.route)+'</label><input type="email" name="'+esc(r.route)+'" value="'+esc(r.owner||'')+'">').join('')+'<p><button class="primary">Save routing</button></p></form>'; $('routing').onsubmit=async e=>{e.preventDefault();try{const entries=[...new FormData(e.target)];for(let [k,v] of entries)if(v&&!domain.test(v))throw Error('Use a Butterfields email address.');for(let [k,v] of entries)await check(await db.from('task_routing').update({owner:v.trim().toLowerCase()||null}).eq('route',k));await refresh()}catch(e){notice(e.message)}};renderCatalogues();return}
 let list=rows.filter(t=>!t.archived_at&&(view==='Private Tasks'?t.private:!t.private&&(view==='Work Management'?(scope==='mine'?t.owner===actor:scope==='unallocated'?!ownerKey(t):true):view==='My Requests'?t.created_by===actor:view==='RFQ Register'?t.request_type==='RFQ':view==='RFP Register'?t.request_type==='RFP':view==='Reviews'?['Review','Escalation'].includes(t.request_type):true)));let owners=[...new Set(rows.map(ownerKey).filter(Boolean).concat(personnel.map(p=>p.email||'person:'+p.id),routes.map(r=>r.owner).filter(Boolean),members.filter(m=>m.active).map(m=>m.email)))].sort((a,b)=>personName(a).localeCompare(personName(b)));list=list.filter(t=>(!filters.department||(filters.department==='@assigned'?(me?.view_departments||[]).includes(t.department):t.department===filters.department))&&(!myRequests||view!=='Work Management'||(t.created_by===actor&&!isMaster(t)&&!/original responsibility:/i.test(t.notes||'')))&&(!filters.owner||(filters.owner==='@unallocated'?!ownerKey(t):filterOwnerKey(t)===filters.owner||ownerKey(t)===filters.owner))&&(filters.status==='All'||(filters.status==='Open'?openTask(t):displayStatus(t)===filters.status))&&(!filters.kind||t.request_type===filters.kind)&&(!filters.priority||t.priority===filters.priority)&&(!filters.from||(t.due&&t.due>=filters.from))&&(!filters.to||(t.due&&t.due<=filters.to))&&(!filters.q||[t.project,t.description,t.notes].join(' ').toLowerCase().includes(filters.q.toLowerCase())));
 list.sort((a,b)=>Number(overdue(b))-Number(overdue(a))||(['Low','Normal','High','Urgent'].indexOf(b.priority)-['Low','Normal','High','Urgent'].indexOf(a.priority))||(a.due||'9999').localeCompare(b.due||'9999'));
 if(sortKey){const val=t=>sortKey==='owner'?taskOwnerName(t):sortKey==='status'?states.indexOf(displayStatus(t)):sortKey==='priority'?['Low','Normal','High','Urgent'].indexOf(t.priority):sortKey==='start'?start(t):sortKey==='project'?t.project+' '+t.description:t[sortKey];list.sort((a,b)=>{let x=val(a),y=val(b);return sortDirection*(typeof x==='number'?x-y:String(x??'').localeCompare(String(y??'')))})}const cell=(t,k,v)=>(canCell(t,k)&&k==='status'&&!isMaster(t)?'<select class="status-color '+colorClass(k,v)+'" aria-label="Change task status" data-status-task="'+esc(t.id)+'">'+opts(admin?states:states.filter(x=>x!=='Cancelled'&&(x!=='Complete'||permit('can_complete')||v==='Complete')),v)+'</select>':canCell(t,k)&&!(k==='status'&&isMaster(t))?'<button class="cell '+colorClass(k,v)+'" data-cell="'+esc(k)+'" data-task="'+esc(t.id)+'">'+esc(v)+'</button>':'<span class="'+colorClass(k,v)+'">'+esc(v)+'</span>');
@@ -50,7 +91,7 @@ const legacyNames={'M.BAL':'Matthew Baldry','M.BRI':'Matthew Brierly','P.MC':'Pa
 function personName(email){if(!email)return 'Unallocated';return (email.startsWith('person:')?personnel.find(p=>'person:'+p.id===email)?.display_name:null)||personnel.find(p=>p.email===email)?.display_name||members.find(m=>m.email===email)?.display_name||(email==='jonathanhitch@butterfieldsigns.co.uk'?'Jonathan Hitch':email)}
 function historicalName(t){let code=(t.notes||'').match(/original responsibility:\s*([^\s]+?)(?=\.?(?:\s|$))/i)?.[1]?.replace(/\.$/,'').toUpperCase();return legacyNames[code]||''}
 function ownerKey(t){return t.owner||(t.personnel_id?'person:'+t.personnel_id:'')}function filterOwnerKey(t){return ownerKey(t)||((personnel.find(p=>p.display_name===historicalName(t)))?'person:'+personnel.find(p=>p.display_name===historicalName(t)).id:'')}function taskOwnerName(t){return ownerKey(t)?personName(ownerKey(t)):historicalName(t)?historicalName(t)+' (pending allocation)':'Unallocated'}function ownerPayload(v){if(v.startsWith('person:')){let p=personnel.find(p=>'person:'+p.id===v);if(!p)throw Error('Unknown personnel');return {owner:p.email||null,personnel_id:p.id}}if(v&&!domain.test(v))throw Error('Use a company email address.');return {owner:v||null,personnel_id:null}}
-function ownerValues(current){return [...new Set(['',actor,...(admin?personnel.filter(p=>!p.email).map(p=>'person:'+p.id):[]),...members.filter(m=>m.active).map(m=>m.email),...routes.map(r=>r.owner).filter(Boolean),current||''])]}function ownerOptions(current){return ownerValues(current).map(v=>'<option value="'+esc(v)+'" '+(v===(current||'')?'selected':'')+'>'+esc(v?(personName(v)):'Unallocated')+'</option>').join('')}function ownerSelect(current){return '<label>Allocate to</label><select name="owner">'+ownerOptions(current)+'</select>'}function colorClass(k,v){return k==='status'?'status-color st-'+String(v).toLowerCase().replace(/[^a-z]/g,''):k==='priority'?'status-color priority-'+String(v).toLowerCase():''}
+function ownerValues(current){return [...new Set(['',actor,...(admin?personnel.filter(p=>!p.email).map(p=>'person:'+p.id):[]),...members.filter(m=>m.active).map(m=>m.email),...routes.map(r=>r.owner).filter(Boolean),current||''])]}function ownerOptions(current,extra=[]){return [...new Set([...ownerValues(current),...extra])].map(v=>'<option value="'+esc(v)+'" '+(v===(current||'')?'selected':'')+'>'+esc(v?(personName(v)):'Unallocated')+'</option>').join('')}function ownerSelect(current){return '<label>Allocate to</label><select name="owner">'+ownerOptions(current)+'</select>'}function colorClass(k,v){return k==='status'?'status-color st-'+String(v).toLowerCase().replace(/[^a-z]/g,''):k==='priority'?'status-color priority-'+String(v).toLowerCase():''}
 function deptColour(name){let c=catalogues.departments?.find(d=>d.name===name)?.colour;return /^#[0-9a-f]{6}$/i.test(c||'')?c:'#64748B'}function deptStyle(t){let c=deptColour(t.department),rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),weight=t.priority==='Urgent'?1:t.priority==='High'?0.60:0.17,bg=rgb.map(v=>Math.round(255+(v-255)*weight));let lum=bg.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);return 'background:rgb('+bg.join(',')+');color:'+(lum>.179?'#000':'#fff')+';border-left:4px solid '+c+';'}function start(t){let v=t.request_details?.startDate;return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:''}
 function enhance(list){let box=document.createElement('div');box.innerHTML='<div class="viewbar">'+['calendar','table'].map(v=>'<button class="secondary '+(layout===v?'active':'')+'" data-layout="'+v+'">'+v[0].toUpperCase()+v.slice(1)+'</button>').join('')+'<button class="secondary '+(myRequests?'active':'')+'" data-mine aria-pressed="'+myRequests+'">My requests</button><span class="muted">Today: '+today()+'</span></div><div class="bar"><select id="priority">'+opts(['','Low','Normal','High','Urgent'],filters.priority)+'</select><label>Due from <input type="date" id="from" value="'+esc(filters.from)+'"></label><label>To <input type="date" id="to" value="'+esc(filters.to)+'"></label></div>';box.querySelector('#priority option').textContent='All priorities';$('content').prepend(box);box.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{layout=b.dataset.layout;render()});box.querySelector('[data-mine]').hidden=!permit('can_view_own');box.querySelector('[data-mine]').onclick=()=>{myRequests=!myRequests;scope='all';if(myRequests){filters.owner='';filters.department='';}render()};['priority','from','to'].forEach(k=>$(k).onchange=e=>{filters[k]=e.target.value;render()});$('content').querySelectorAll('[data-expand]').forEach(b=>b.onclick=()=>{let id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render()});$('content').querySelectorAll('[data-addchild]').forEach(b=>b.onclick=()=>{expanded.add(b.dataset.addchild);createTask(rows.find(t=>t.id===b.dataset.addchild))});
 if(false){let f=document.createElement('form');f.className='quickadd';f.innerHTML=inlineFields(null);box.append(f);f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await saveInline(f,null);f.reset();await refresh();render()}catch(err){notice(err.message)}finally{busy=false}}}
@@ -82,8 +123,8 @@ function renderRolling(list){
  target.querySelectorAll('[data-reschedule]').forEach(b=>b.onclick=()=>{let t=rows.find(x=>x.id===b.dataset.reschedule);if(t)quickEdit(b,t,'due')});
 }
 
-function inlineFields(p){let ds=catalogues.departments.filter(d=>d.active).map(d=>d.name);return '<input name="title" placeholder="'+(p?'New action':'New task')+'" required maxlength="200"><select name="kind" aria-label="Task type">'+opts(types,'Task')+'</select><select name="department" aria-label="Department">'+opts(ds,p?.department||(ds.includes(filters.department)?filters.department:me?.view_departments?.[0]||'Estimating'))+'</select>'+(admin?'<select name="owner" aria-label="Owner">'+ownerOptions('')+'</select>':'')+'<select name="priority" aria-label="Priority">'+opts(['Low','Normal','High','Urgent'],'Normal')+'</select><label>Start <input type="date" name="start" value="'+today()+'"></label><label>Due <input type="date" name="due" value="'+today()+'"></label><button class="primary">+ Add</button>'}
-async function saveInline(f,p){let x=Object.fromEntries(new FormData(f));if(!x.title.trim())throw Error('Enter a task name');if(x.start&&x.due&&x.start>x.due)throw Error('Start must not follow due date');let v={project:p?.project||x.title.trim(),description:x.title.trim(),department:x.department,request_type:x.kind,priority:x.priority,due:x.due||null,request_details:x.start?{startDate:x.start}:{}};if(p)v.parent_id=p.id;if(admin)v.owner=p?.private?actor:x.owner||null;await check(await db.from('tasks').insert(v))}
+function inlineFields(p){let ds=catalogues.departments.filter(d=>d.active).map(d=>d.name);return (p?'':betaProjectSelect())+'<input name="title" placeholder="'+(p?'New action':'New task')+'" required maxlength="200"><select name="kind" aria-label="Task type">'+opts(types,'Task')+'</select><select name="department" aria-label="Department">'+opts(ds,p?.department||(ds.includes(filters.department)?filters.department:me?.view_departments?.[0]||'Estimating'))+'</select>'+(admin?'<select name="owner" aria-label="Owner">'+ownerOptions('')+'</select>':'')+'<select name="priority" aria-label="Priority">'+opts(['Low','Normal','High','Urgent'],'Normal')+'</select><label>Start <input type="date" name="start" value="'+today()+'"></label><label>Due <input type="date" name="due" value="'+today()+'"></label><button class="primary">+ Add</button>'}
+async function saveInline(f,p){let x=Object.fromEntries(new FormData(f));if(!x.title.trim())throw Error('Enter a task name');if(x.start&&x.due&&x.start>x.due)throw Error('Start must not follow due date');let v={project_id:p?.project_id||x.project_id,project:p?.project||x.title.trim(),description:x.title.trim(),department:x.department,request_type:x.kind,priority:x.priority,due:x.due||null,request_details:x.start?{startDate:x.start}:{}};if(p)v.parent_id=p.id;if(admin)v.owner=p?.private?actor:x.owner||null;await check(await db.from('tasks').insert(v))}
 function attachRows(){for(let b of $('content').querySelectorAll('tr [data-id]')){let t=rows.find(t=>t.id===b.dataset.id),tr=b.closest('tr');if(!t||!can(t)||tr.querySelector('.rowdrop'))continue;let zone=document.createElement('div');zone.className='rowdrop';zone.textContent='Drop files here';zone.ondragover=e=>e.preventDefault();zone.ondrop=async e=>{e.preventDefault();let fs=[...e.dataTransfer.files];try{for(let f of fs){if(f.size>20*1024*1024)throw Error('Maximum 20 MB per file');await check(await db.storage.from('task-evidence').upload(t.id+'/'+crypto.randomUUID()+'_'+f.name.replace(/[^a-zA-Z0-9._ -]/g,'_'),f,{upsert:false,contentType:'application/octet-stream'}))}zone.textContent=fs.length+' document(s) added'}catch(e){notice(e.message)}};tr.lastElementChild.append(zone)}}
 function quickEdit(button, task, key, autoSave = true) {
   if (!task || !canCell(task, key) || (key==='startDate' && !admin)) return;
@@ -99,7 +140,7 @@ function quickEdit(button, task, key, autoSave = true) {
     request_type:types
   }[key];
   if (date) input.type = 'date';
-  else input.innerHTML = key==='owner' ? ownerOptions(ownerKey(task)) : opts(values, task[key]);
+  else input.innerHTML = key==='owner' ? ownerOptions(ownerKey(task),betaRosters.get(task.project_id)) : opts(values, task[key]);
   const valueOf = row => (key==='owner' ? ownerKey(row) : key==='startDate' ? start(row) : row[key]) || '';
   input.value = valueOf(task);
   input.setAttribute('aria-label', ({owner:'Owner', due:'Due date', startDate:'Start date', request_type:'Task type'})[key] || key);
@@ -108,6 +149,7 @@ function quickEdit(button, task, key, autoSave = true) {
   const save = actionButton('Save', () => commit());
   const cancel = actionButton('Cancel', () => {editor.replaceWith(button); resumeRealtimeRefresh();});
   editor.append(input, save, cancel, error);
+  if (key==='due' && task.activity_id) editor.append(makeEl('small',betaDueLabel(task)));
   button.replaceWith(editor);
   input.focus();
   async function commit() {
@@ -180,9 +222,40 @@ function field(label,name,value='',type='text',required=false){return '<label>'+
 function select(label,name,values,value){return '<label>'+label+'</label><select name="'+name+'">'+opts(values,value)+'</select>'}
 function requestFields(kind,d={}){if(kind==='RFP')return '<div class="grid"><div>'+field('Job number','jobNumber',d.jobNumber,'text',true)+select('Purchase type','purchaseType',['Non Stock Materials','Sub Contract Manufacture','Structural Steel','Digital Print','Access Equipment','Professional Services','Other'],d.purchaseType)+field('Preferred supplier','supplier',d.supplier)+ '</div><div>'+select('Delivery location','deliveryLocation',['Sunbridge Road','Powderworks','Northowram','Site'],d.deliveryLocation)+field('Site address (required for site delivery)','siteAddress',d.siteAddress)+field('What3Words','what3words',d.what3words)+'</div></div>';if(kind==='RFQ')return field('Client','client',d.client,'text',true)+select('RFQ type','rfqType',['Technical estimating','General commercial enquiry','Existing quotation revision','Budget estimate'],d.rfqType);return ''}
 function show(html){$('editor').innerHTML=html;$('error').textContent='';$('modal').showModal();$('close').onclick=()=>$('modal').close()}
-$('new').onclick=()=>createTask();function createTask(parent=null,selectedDate=null){if(!permit('can_submit')||(parent&&!permit('can_subtasks'))){notice('You do not have permission to create this task.');return}show('<header><h3>'+(parent?'New subtask':'New task')+'</h3><button class="secondary" id="close">Close</button></header><form id="create">'+'<input type="hidden" name="kind" value="Task">'+'<div id="specific"></div>'+field('Project / site','project',parent?.project||'','text',true)+'<label>Action required</label><textarea name="description" required maxlength="4000"></textarea>'+select('Department','department',depts,'General')+field('Start date','startDate',selectedDate||today(),'date')+field('Required by','due',selectedDate||today(),'date')+select('Priority','priority',['Low','Normal','High','Urgent'],'Normal')+(admin?ownerSelect('')+'<label><input type="checkbox" name="private" style="width:auto"> Private task</label>':'')+'<p id="allocation" class="muted"></p><button class="primary">Add task</button></form>');let f=$('create');function sync(){let k=f.elements.kind.value;f.elements.department.value=k==='RFP'?'Procurement':k==='RFQ'?'Estimating':parent?.department||(depts.includes(filters.department)?filters.department:me?.view_departments?.[0]||'General');$('specific').innerHTML=requestFields(k);update()}function update(){let k=f.elements.kind.value;let route=k==='RFQ'&&f.elements.rfqType?.value!=='Technical estimating'?'Commercial':k==='RFP'?'Procurement':k==='RFQ'?'Estimating':f.elements.department.value;$('allocation').textContent='Default owner: '+(routes.find(r=>r.route===route)?.owner||'Unallocated')};f.elements.kind.onchange=sync;f.onchange=update;sync();f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{let x=Object.fromEntries(new FormData(f));if(x.kind==='RFP'&&x.deliveryLocation==='Site'&&!x.siteAddress.trim())throw Error('Site address is required.');if(x.kind==='RFP'&&!x.due)throw Error('Required date is mandatory for RFPs.');if(x.startDate&&x.due&&x.startDate>x.due)throw Error('Start date must not follow due date.');let details=x.startDate?{startDate:x.startDate}:{};for(let k of ['jobNumber','purchaseType','supplier','deliveryLocation','siteAddress','what3words','client','rfqType'])if(x[k]!==undefined)details[k]=x[k];let payload={request_type:x.kind,project:x.project.trim(),description:x.description.trim(),department:x.department,priority:x.priority,due:x.due||null,request_details:details};if(parent){payload.parent_id=parent.id;expanded.add(parent.id)}if(admin){payload.private=parent?parent.private:!!x.private;Object.assign(payload,payload.private?{owner:actor}:ownerPayload(x.owner||''));if(payload.owner&&!domain.test(payload.owner))throw Error('Use a company email address.')}await check(await db.from('tasks').insert(payload));$('modal').close();await refresh();render()}catch(e){$('error').textContent=e.message}finally{busy=false}}}
-async function edit(t){editing=t;let writable=can(t);let stages=t.request_type==='RFP'?['Submitted','Quoting','Ordered','Goods received']:t.request_type==='RFQ'?['Received','Estimating','Review','Issued']:[];let links=Array.isArray(t.links)?[...t.links]:[];show('<header><h3>'+esc(t.project)+'</h3><button class="secondary" id="close">Close</button></header><p>'+esc(t.description)+'</p><p class="muted">'+esc(t.department)+' · Raised by '+esc(personName(t.created_by))+'</p>'+(t.parent_id?'<p>Linked parent: '+esc(rows.find(x=>x.id===t.parent_id)?.project||t.project)+'</p>':'')+Object.entries(t.request_details||{}).filter(([k])=>!['startDate','sourceSpaceId','sourceMessageId'].includes(k)).map(([k,v])=>'<p><strong>'+esc(k)+'</strong>: '+esc(v)+'</p>').join('')+'<form id="edit">'+(admin?field('Project','project',t.project,'text',true)+'<label>Action required</label><textarea name="description" maxlength="4000" required>'+esc(t.description)+'</textarea>'+select('Department','department',depts,t.department)+select('Priority','priority',['Low','Normal','High','Urgent'],t.priority)+field('Start date','startDate',start(t),'date')+field('Due date','due',t.due||'','date')+ownerSelect(ownerKey(t)):'<p>Owner: '+esc(taskOwnerName(t))+'</p>')+(isMaster(t)?'<p>Status (derived from '+(admin?'':'visible ')+'subtasks): '+esc(displayStatus(t))+'</p>':writable?select('Task status','status',admin?states:states.filter(x=>x!=='Cancelled'&&(x!=='Complete'||permit('can_complete')||t.status==='Complete')),t.status):'<p>Status: '+esc(t.status)+'</p>')+(writable&&stages.length?select('Request stage','stage',stages,t.request_stage):'<p>'+esc(t.request_stage||'')+'</p>')+(t.request_type==='RFP'&&writable?field('Purchase order reference','po',t.po_reference):'')+'<label>Updates / completion note</label><textarea name="notes" maxlength="8000" '+(!writable?'readonly':'')+'>'+esc(t.notes||'')+'</textarea><h3>Documents & evidence</h3><div id="links"></div><div id="attachments"></div>'+(writable?field('Add document link (HTTPS)','link','','url')+'<div class="drop" id="drop">Drop documents here or select files<input type="file" id="files" multiple></div><div class="bar"><button class="primary">Save update</button><button type="button" class="secondary" id="complete">Complete</button><button type="button" class="secondary" id="review">Submit for review</button><button type="button" class="secondary" id="escalate">Escalate</button></div>':'')+'</form><h3>Subtasks</h3><div id="subtasks"></div>'+(writable&&openTask(t)&&permit('can_subtasks')&&permit('can_submit')?'<button class="secondary" id="addChild">+ Add subtask</button>':''));
+$('new').onclick=()=>createTask();function createTask(parent=null,selectedDate=null){if(parent&&!parent.project_id){notice('Link the parent to a project first.');return;}if(!permit('can_submit')||(parent&&!permit('can_subtasks'))){notice('You do not have permission to create this task.');return}show('<header><h3>'+(parent?'New subtask':'New task')+'</h3><button class="secondary" id="close">Close</button></header><form id="create">'+'<input type="hidden" name="kind" value="Task">'+'<div id="specific"></div>'+(parent?'<p>'+esc(parent.project)+'</p>':betaProjectSelect())+'<label>Action required</label><textarea name="description" required maxlength="4000"></textarea>'+select('Department','department',depts,'General')+field('Start date','startDate',selectedDate||today(),'date')+field('Required by','due',selectedDate||today(),'date')+select('Priority','priority',['Low','Normal','High','Urgent'],'Normal')+(admin?ownerSelect('')+'<label><input type="checkbox" name="private" style="width:auto"> Private task</label>':'')+'<p id="allocation" class="muted"></p><button class="primary">Add task</button></form>');let f=$('create');function sync(){let k=f.elements.kind.value;f.elements.department.value=k==='RFP'?'Procurement':k==='RFQ'?'Estimating':parent?.department||(depts.includes(filters.department)?filters.department:me?.view_departments?.[0]||'General');$('specific').innerHTML=requestFields(k);update()}function update(){let k=f.elements.kind.value;let route=k==='RFQ'&&f.elements.rfqType?.value!=='Technical estimating'?'Commercial':k==='RFP'?'Procurement':k==='RFQ'?'Estimating':f.elements.department.value;$('allocation').textContent='Default owner: '+(routes.find(r=>r.route===route)?.owner||'Unallocated')};f.elements.kind.onchange=sync;f.onchange=update;sync();f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{let x=Object.fromEntries(new FormData(f));if(x.kind==='RFP'&&x.deliveryLocation==='Site'&&!x.siteAddress.trim())throw Error('Site address is required.');if(x.kind==='RFP'&&!x.due)throw Error('Required date is mandatory for RFPs.');if(x.startDate&&x.due&&x.startDate>x.due)throw Error('Start date must not follow due date.');let details=x.startDate?{startDate:x.startDate}:{};for(let k of ['jobNumber','purchaseType','supplier','deliveryLocation','siteAddress','what3words','client','rfqType'])if(x[k]!==undefined)details[k]=x[k];let payload={request_type:x.kind,project_id:parent?.project_id||x.project_id,project:parent?.project||'Project',description:x.description.trim(),department:x.department,priority:x.priority,due:x.due||null,request_details:details};if(parent){payload.parent_id=parent.id;expanded.add(parent.id)}if(admin){payload.private=parent?parent.private:!!x.private;Object.assign(payload,payload.private?{owner:actor}:ownerPayload(x.owner||''));if(payload.owner&&!domain.test(payload.owner))throw Error('Use a company email address.')}await check(await db.from('tasks').insert(payload));$('modal').close();await refresh();render()}catch(e){$('error').textContent=e.message}finally{busy=false}}}
+async function edit(t){editing=t;let writable=can(t);let stages=t.request_type==='RFP'?['Submitted','Quoting','Ordered','Goods received']:t.request_type==='RFQ'?['Received','Estimating','Review','Issued']:[];let links=Array.isArray(t.links)?[...t.links]:[];show('<header><h3>'+esc(t.project)+'</h3><button class="secondary" id="close">Close</button></header><p>'+esc(t.description)+'</p><p class="muted">'+esc(t.department)+' · Raised by '+esc(personName(t.created_by))+'</p>'+(t.parent_id?'<p>Linked parent: '+esc(rows.find(x=>x.id===t.parent_id)?.project||t.project)+'</p>':'')+Object.entries(t.request_details||{}).filter(([k])=>!['startDate','sourceSpaceId','sourceMessageId'].includes(k)).map(([k,v])=>'<p><strong>'+esc(k)+'</strong>: '+esc(v)+'</p>').join('')+'<form id="edit">'+(admin?(t.project_id?'':field('Project','project',t.project,'text',true))+'<label>Action required</label><textarea name="description" maxlength="4000" required>'+esc(t.description)+'</textarea>'+select('Department','department',depts,t.department)+select('Priority','priority',['Low','Normal','High','Urgent'],t.priority)+field('Start date','startDate',start(t),'date')+field('Due date','due',t.due||'','date')+ownerSelect(ownerKey(t)):'<p>Owner: '+esc(taskOwnerName(t))+'</p>')+(isMaster(t)?'<p>Status (derived from '+(admin?'':'visible ')+'subtasks): '+esc(displayStatus(t))+'</p>':writable?select('Task status','status',admin?states:states.filter(x=>x!=='Cancelled'&&(x!=='Complete'||permit('can_complete')||t.status==='Complete')),t.status):'<p>Status: '+esc(t.status)+'</p>')+(writable&&stages.length?select('Request stage','stage',stages,t.request_stage):'<p>'+esc(t.request_stage||'')+'</p>')+(t.request_type==='RFP'&&writable?field('Purchase order reference','po',t.po_reference):'')+'<label>Updates / completion note</label><textarea name="notes" maxlength="8000" '+(!writable?'readonly':'')+'>'+esc(t.notes||'')+'</textarea><h3>Documents & evidence</h3><div id="links"></div><div id="attachments"></div>'+(writable?field('Add document link (HTTPS)','link','','url')+'<div class="drop" id="drop">Drop documents here or select files<input type="file" id="files" multiple></div><div class="bar"><button class="primary">Save update</button><button type="button" class="secondary" id="complete">Complete</button><button type="button" class="secondary" id="review">Submit for review</button><button type="button" class="secondary" id="escalate">Escalate</button></div>':'')+'</form><h3>Subtasks</h3><div id="subtasks"></div>'+(writable&&openTask(t)&&permit('can_subtasks')&&permit('can_submit')?'<button class="secondary" id="addChild">+ Add subtask</button>':''));
 const sourceSpace = t.request_details?.sourceSpaceId, sourceMessage = t.request_details?.sourceMessageId;
+if (t.project_id) {
+  const detail=$('editor').querySelector('form');
+  detail.before(actionButton('Open project',()=>{
+    $('modal').close();
+    if(view==='Work Management')betaReturn='Work Management';
+    if(t.activity_id){expandedProgramme.add(t.activity_id);betaFocus={activity:t.activity_id,task:t.id};}
+    betaJob=t.project_id;view='Projects';render();
+  }));
+  if(t.activity_id) {
+    detail.before(makeEl('p',betaDueLabel(t),'muted'));
+    if(writable&&canCell(t,'due'))detail.before(actionButton(t.follows_programme?'Detach deadline':'Follow programme deadline',async()=>{
+      try {
+        const saved=check(await db.from('tasks').update({follows_programme:!t.follows_programme}).eq('id',t.id)
+          .eq('updated_at',t.updated_at).select('id').maybeSingle());
+        if(!saved)throw Error('Task changed. Reopen and retry.');
+        $('modal').close();await refresh();const current=rows.find(task=>task.id===t.id);if(current)edit(current);
+      }catch(failure){$('error').textContent=failure.message;}
+    }));
+  }
+} else if(admin&&!t.parent_id) {
+  const linker=makeEl('form',undefined,'beta-form');
+  linker.innerHTML=betaProjectSelect()+'<button class="secondary">Link task and subtasks</button>';
+  $('editor').append(linker);
+  linker.onsubmit=async event=>{
+    event.preventDefault();
+    try{
+      check(await db.rpc('beta_link_legacy_task',{p_task:t.id,p_project:linker.elements.project_id.value,p_updated:t.updated_at}));
+      $('modal').close();await refresh();
+    }catch(failure){$('error').textContent=failure.message;}
+  };
+}
 if (sourceSpace && sourceMessage) {
   $('editor').querySelector('form').before(actionButton('Open source message', () => {
     $('modal').close();
@@ -193,12 +266,12 @@ if (sourceSpace && sourceMessage) {
     render();
   }));
 }
-$('subtasks').innerHTML=rows.filter(x=>x.parent_id===t.id&&!x.archived_at).map(x=>'<p><button class="cell" data-child="'+esc(x.id)+'">'+esc(x.description)+'</button> · '+esc(x.department)+' · '+esc(taskOwnerName(x))+' · '+esc(x.priority)+' · '+esc(displayStatus(x))+' · Start '+esc(start(x)||'—')+' · Due '+esc(x.due||'—')+'</p>').join('')||'<p class="muted">No subtasks.</p>'; $('subtasks').querySelectorAll('[data-child]').forEach(b=>b.onclick=()=>{$('modal').close();edit(rows.find(x=>x.id===b.dataset.child))});if($('addChild')){let b=$('addChild'),f=document.createElement('form');f.className='quickadd';f.innerHTML='<input name="action" placeholder="Type an action…" required maxlength="4000">'+(admin?'<select name="owner" aria-label="Owner">'+ownerOptions('')+'</select>':'')+'<label>Due <input type="date" name="due"></label><button class="primary">Add action</button>';b.replaceWith(f);f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{let x=Object.fromEntries(new FormData(f));if(!x.action.trim())throw Error('Enter an action');let v={project:t.project,description:x.action.trim(),department:t.department,priority:'Normal',request_type:'Task',parent_id:t.id,due:x.due||null,request_details:{}};if(admin)Object.assign(v,{private:t.private},t.private?{owner:actor}:ownerPayload(x.owner||''));await check(await db.from('tasks').insert(v));expanded.add(t.id);$('modal').close();await refresh();render();let fresh=rows.find(x=>x.id===t.id);if(fresh)edit(fresh)}catch(err){$('error').textContent=err.message}finally{busy=false}}};
+$('subtasks').innerHTML=rows.filter(x=>x.parent_id===t.id&&!x.archived_at).map(x=>'<p><button class="cell" data-child="'+esc(x.id)+'">'+esc(x.description)+'</button> · '+esc(x.department)+' · '+esc(taskOwnerName(x))+' · '+esc(x.priority)+' · '+esc(displayStatus(x))+' · Start '+esc(start(x)||'—')+' · Due '+esc(x.due||'—')+'</p>').join('')||'<p class="muted">No subtasks.</p>'; $('subtasks').querySelectorAll('[data-child]').forEach(b=>b.onclick=()=>{$('modal').close();edit(rows.find(x=>x.id===b.dataset.child))});if($('addChild')&&!t.project_id){$('addChild').replaceWith(makeEl('p','Link the task to a project before adding subtasks.','muted'));}if($('addChild')){let b=$('addChild'),f=document.createElement('form');f.className='quickadd';f.innerHTML='<input name="action" placeholder="Type an action…" required maxlength="4000">'+(admin?'<select name="owner" aria-label="Owner">'+ownerOptions('')+'</select>':'')+'<label>Due <input type="date" name="due"></label><button class="primary">Add action</button>';b.replaceWith(f);f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{let x=Object.fromEntries(new FormData(f));if(!x.action.trim())throw Error('Enter an action');let v={project:t.project,description:x.action.trim(),department:t.department,priority:'Normal',request_type:'Task',parent_id:t.id,due:x.due||null,request_details:{}};if(admin)Object.assign(v,{private:t.private},t.private?{owner:actor}:ownerPayload(x.owner||''));await check(await db.from('tasks').insert(v));expanded.add(t.id);$('modal').close();await refresh();render();let fresh=rows.find(x=>x.id===t.id);if(fresh)edit(fresh)}catch(err){$('error').textContent=err.message}finally{busy=false}}};
 $('links').innerHTML=links.filter(x=>typeof x==='string'&&/^https:\/\//i.test(x)).map(x=>'<p><a href="'+esc(x)+'" target="_blank" rel="noopener noreferrer">'+esc(x)+'</a></p>').join('');
 async function files(){try{let items=await check(await db.storage.from('task-evidence').list(t.id,{limit:100}));if(editing!==t)return;$('attachments').replaceChildren(...items.map(x=>{let b=document.createElement('button');b.type='button';b.textContent='Preview '+x.name.replace(/^[0-9a-f-]{36}_/,'');b.onclick=async()=>{try{let blob=await check(await db.storage.from('task-evidence').download(t.id+'/'+x.name));let name=x.name.replace(/^[0-9a-f-]{36}_/,''),ext=name.split('.').pop().toLowerCase(),mime=({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',pdf:'application/pdf'})[ext];let u=URL.createObjectURL(mime?new Blob([blob],{type:mime}):blob),d=document.createElement('dialog');d.style.cssText='width:min(94vw,1000px);max-height:90vh;overflow:auto';let head=document.createElement('header'),title=document.createElement('strong'),close=document.createElement('button'),a=document.createElement('a');title.textContent=name;close.textContent='Close';close.type='button';close.onclick=()=>d.close();a.href=u;a.download=name;a.textContent='Download';head.append(title,a,close);d.append(head);if(mime){let preview=document.createElement(ext==='pdf'?'iframe':'img');preview.src=u;preview.style.cssText=ext==='pdf'?'width:100%;height:70vh;border:0':'display:block;max-width:100%;max-height:70vh;margin:auto;object-fit:contain';if(ext==='pdf'){preview.title=name;preview.setAttribute('sandbox','');}else preview.alt=name;d.append(preview)}else{let p=document.createElement('p');p.textContent='Preview not available for this file type. Download only if needed.';d.append(p)}document.body.append(d);d.addEventListener('close',()=>{URL.revokeObjectURL(u);d.remove()},{once:true});d.showModal()}catch(e){$('error').textContent=e.message}};return b}))}catch(e){$('error').textContent=e.message}}files();loadTaskHistory(t);mountTaskComments(t);if(admin){let a=document.createElement('button');a.className='secondary';a.textContent=t.archived_at?'Restore task':'Archive task';a.onclick=()=>archiveTask(t);$('editor').append(a)}if(!writable)return;let f=$('edit');async function upload(items){if(busy)return;busy=true;try{for(let file of items){if(file.size>20*1024*1024)throw Error('Maximum 20 MB per document.');await check(await db.storage.from('task-evidence').upload(t.id+'/'+crypto.randomUUID()+'_'+file.name.replace(/[^a-zA-Z0-9._ -]/g,'_'),file,{upsert:false,contentType:'application/octet-stream'}))}await files()}catch(e){$('error').textContent=e.message}finally{busy=false}}$('files').onchange=e=>upload(e.target.files);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();upload(e.dataTransfer.files)};
-async function update(force){let x=Object.fromEntries(new FormData(f));let payload={status:isMaster(t)?t.status:(force||x.status),notes:x.notes,links:[...links]};if(x.link){let u=new URL(x.link);if(u.protocol!=='https:')throw Error('Use HTTPS document links.');if(!payload.links.includes(u.href))payload.links.push(u.href)}if(admin){if(!f.reportValidity())throw Error('Check the required fields.');payload.project=x.project.trim();payload.description=x.description.trim();payload.department=x.department;payload.priority=x.priority;payload.due=x.due||null;if(x.startDate&&x.due&&x.startDate>x.due)throw Error('Start date must not follow due date.');payload.request_details={...t.request_details,startDate:x.startDate||null};if(x.request_type)payload.request_type=x.request_type;Object.assign(payload,ownerPayload(x.owner||''));if(payload.owner&&!domain.test(payload.owner))throw Error('Use a company email address.')}if(x.stage!==undefined)payload.request_stage=x.stage;if(x.po!==undefined)payload.po_reference=x.po;let saved=await check(await db.from('tasks').update(payload).eq('id',t.id).eq('updated_at',t.updated_at).select('id,updated_at').maybeSingle());if(!saved)throw Error('This task has changed since you opened it. Your edits remain here; copy any changes before closing and reopening the latest task.');t.updated_at=saved.updated_at}
+async function update(force){let x=Object.fromEntries(new FormData(f));let payload={status:isMaster(t)?t.status:(force||x.status),notes:x.notes,links:[...links]};if(x.link){let u=new URL(x.link);if(u.protocol!=='https:')throw Error('Use HTTPS document links.');if(!payload.links.includes(u.href))payload.links.push(u.href)}if(admin){if(!f.reportValidity())throw Error('Check the required fields.');if(x.project!==undefined)payload.project=x.project.trim();payload.description=x.description.trim();payload.department=x.department;payload.priority=x.priority;payload.due=x.due||null;if(x.startDate&&x.due&&x.startDate>x.due)throw Error('Start date must not follow due date.');payload.request_details={...t.request_details,startDate:x.startDate||null};if(x.request_type)payload.request_type=x.request_type;Object.assign(payload,ownerPayload(x.owner||''));if(payload.owner&&!domain.test(payload.owner))throw Error('Use a company email address.')}if(x.stage!==undefined)payload.request_stage=x.stage;if(x.po!==undefined)payload.po_reference=x.po;let saved=await check(await db.from('tasks').update(payload).eq('id',t.id).eq('updated_at',t.updated_at).select('id,updated_at').maybeSingle());if(!saved)throw Error('This task has changed since you opened it. Your edits remain here; copy any changes before closing and reopening the latest task.');t.updated_at=saved.updated_at}
 async function run(action){if(busy)return;busy=true;try{await action();$('modal').close();await refresh()}catch(e){$('error').textContent=e.message}finally{busy=false}}
-f.onsubmit=e=>{e.preventDefault();run(()=>update())};$('complete').hidden=isMaster(t)||!permit('can_complete');$('complete').onclick=()=>run(()=>update('Complete'));$('review').hidden=$('escalate').hidden=isMaster(t)||!permit('can_review')||!permit('can_submit');function linked(kind){run(async()=>{if(!openTask(t))throw Error('Reopen the task before requesting review.');await update('Waiting');await check(await db.from('tasks').insert({request_type:kind,parent_id:t.id,project:t.project,description:kind+': '+t.description.slice(0,3900),department:t.department,priority:kind==='Escalation'?'Urgent':'High',notes:f.elements.notes.value}))})}$('review').onclick=()=>linked('Review');$('escalate').onclick=()=>linked('Escalation')}
+f.onsubmit=e=>{e.preventDefault();run(()=>update())};$('complete').hidden=isMaster(t)||!permit('can_complete');$('complete').onclick=()=>run(()=>update('Complete'));$('review').hidden=$('escalate').hidden=isMaster(t)||!permit('can_review')||!permit('can_submit');function linked(kind){run(async()=>{if(!openTask(t))throw Error('Reopen the task before requesting review.');if(!t.project_id)throw Error('Link the task to a project first.');await update('Waiting');await check(await db.from('tasks').insert({request_type:kind,parent_id:t.id,project:t.project,description:kind+': '+t.description.slice(0,3900),department:t.department,priority:kind==='Escalation'?'Urgent':'High',notes:f.elements.notes.value}))})}$('review').onclick=()=>linked('Review');$('escalate').onclick=()=>linked('Escalation')}
 async function loadTaskHistory(t){const section=document.createElement('section');section.innerHTML='<h3>Task history (read only)</h3><p>Created '+esc(new Date(t.created_at).toLocaleString('en-GB'))+' by '+esc(personName(t.created_by))+'</p><p class="muted">Changes recorded since the history feature was installed.</p>'; $('editor').append(section);try{let entries=await check(await db.from('task_history').select('*').eq('task_id',t.id).order('occurred_at',{ascending:false}).limit(200));if(editing!==t)return;for(let e of entries){let item=document.createElement('details');let sum=document.createElement('summary');sum.textContent=new Date(e.occurred_at).toLocaleString('en-GB')+' · '+(e.actor?personName(e.actor):'System')+' · '+e.event;item.append(sum);for(let [k,v] of Object.entries(e.changes||{})){let p=document.createElement('p');p.textContent=k+': '+(e.event==='Created'?'Initial record':JSON.stringify(v.before)+' → '+JSON.stringify(v.after));item.append(p)}section.append(item)}if(!entries.length)section.append('No recorded changes yet.')}catch(e){section.append('History unavailable: '+e.message)}}async function session(){let r=await db.auth.getUser();let user=r.data?.user;if(!user||!domain.test(user.email||''))return;actor=user.email.toLowerCase();try{admin=await check(await db.rpc('task_admin'));if(!admin){me=await check(await db.from('task_members').select('*').eq('email',actor).maybeSingle());if(!me?.active){await db.auth.signOut();$('loginError').textContent='Your account has not been activated. Contact your administrator.';actor='';return}}scope='all';filters.department=admin?'':'@assigned';$('login').hidden=true;$('workspace').hidden=false;await refresh();startRealtime()}catch(e){$('loginError').textContent=e.message}}
 $('loginForm').onsubmit=async e=>{e.preventDefault();let x=Object.fromEntries(new FormData(e.target));if(!domain.test(x.email)){$('loginError').textContent='Use a Butterfields company email.';return}try{await check(await db.auth.signInWithPassword({email:x.email.trim().toLowerCase(),password:x.password}));e.target.elements.password.value='';await session()}catch(e){$('loginError').textContent=e.message}};
 async function launch(){const hash=new URLSearchParams(location.hash.slice(1)).get('invite');if(!hash){await session();return}history.replaceState(null,'',location.pathname+location.search);$('loginForm').hidden=true;const panel=document.createElement('div');panel.innerHTML='<h2>Activate your account</h2><p>Set a password for your Butterfields account.</p><form id="activateForm"><label>Password (at least 12 characters)</label><input type="password" name="password" minlength="12" required autocomplete="new-password"><label>Confirm password</label><input type="password" name="confirm" minlength="12" required autocomplete="new-password"><p><button class="primary">Activate account</button></p></form>'; $('login').append(panel);$('activateForm').onsubmit=async e=>{e.preventDefault();let f=e.target;if(f.elements.password.value!==f.elements.confirm.value){$('loginError').textContent='Passwords must match.';return}let b=f.querySelector('button');b.disabled=true;try{let result=await check(await db.auth.verifyOtp({token_hash:hash,type:'invite'}));if(!result.user||!domain.test(result.user.email||''))throw Error('Invalid invitation');await check(await db.auth.updateUser({password:f.elements.password.value}));panel.remove();$('loginForm').hidden=false;$('loginError').textContent='';await session()}catch(err){$('loginError').textContent=err.message;await db.auth.signOut();b.disabled=false}}}
@@ -794,7 +867,7 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
    if(requestedMessage?.space===selectedSpace){requestedMessage=null;notice('You no longer have access to the source project.');}
    selectedSpace=spaces[0]?.id||null;
  }
- let grid=makeEl('div',undefined,'spaces-grid'),sidebar=makeEl('div',undefined,'spaces-list'),panel=makeEl('section');grid.append(sidebar,panel);root.replaceChildren(grid);sidebar.append(makeEl('h3','Spaces'));if(admin){let f=makeEl('form'),name=makeEl('input'),b=makeEl('button','+ Create space','primary');name.placeholder='Project name';name.required=true;name.maxLength=200;f.append(name,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{let x=await check(await db.from('centurian_spaces').insert({name:name.value.trim()}).select('id').single());selectedSpace=x.id;renderSpaces()}catch(e){notice(e.message);b.disabled=false}};sidebar.append(f)}
+ let grid=makeEl('div',undefined,'spaces-grid'),sidebar=makeEl('div',undefined,'spaces-list'),panel=makeEl('section');grid.append(sidebar,panel);root.replaceChildren(grid);sidebar.append(makeEl('h3','Spaces'));
  for (const listed of spaces) {
    const button = actionButton(listed.name, () => {
      if (selectedSpace===listed.id && spaceTab==='chat') return;
@@ -808,12 +881,17 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
  const sp=spaces.find(x=>x.id===selectedSpace);if(!sp){panel.append(makeEl('p','No project spaces available.','muted'));return}
  panel.append(makeEl('h2',sp.name));let tabs=makeEl('div',undefined,'viewbar');for(let [k,l] of [['chat','Chat'],['tasks','Tasks'],['files','Files'],['programme','Programme'],...(admin?[['members','Members']]:[])])tabs.append(actionButton(l,()=>{if(spaceTab!==k){spaceTab=k;renderSpaces()}},'secondary'+(spaceTab===k?' active':'')));panel.append(tabs);
  if(spaceTab==='chat'){messagePanel(panel,'space_id',sp.id,sp);return}
- if(spaceTab==='programme'){panel.append(makeEl('p','Programme integration pending. Programme-driven dates will be managed in the programme tool.','muted'));return}
+ if(spaceTab==='programme'){
+   const project=betaProjects.find(item=>item.id===sp.id);
+   if(project)panel.append(actionButton('Open project programme',()=>{betaJob=project.id;view='Projects';render();}));
+   else panel.append(makeEl('p','This conversation is not linked to a beta project.','muted'));
+   return;
+ }
  if(spaceTab==='members'){let ms=await check(await db.from('centurian_space_members').select('email').eq('space_id',sp.id));if(generation!==spaceGeneration||view!=='Project Spaces')return;for(let m of ms){let row=makeEl('p',personName(m.email)+' ');row.append(actionButton('Remove',async()=>{try{await check(await db.from('centurian_space_members').delete().eq('space_id',sp.id).eq('email',m.email));renderSpaces()}catch(e){notice(e.message)}}));panel.append(row)}let f=makeEl('form',undefined,'quickadd'),sel=makeEl('select');for(let m of members.filter(m=>m.active&&!ms.some(x=>x.email===m.email))){let o=makeEl('option',m.display_name||m.email);o.value=m.email;sel.append(o)}let b=makeEl('button','Add participant','primary');b.disabled=!sel.options.length;f.append(sel,b);f.onsubmit=async e=>{e.preventDefault();try{await check(await db.from('centurian_space_members').insert({space_id:sp.id,email:sel.value}));renderSpaces()}catch(e){notice(e.message)}};panel.append(f);return}
  let linked=await readPages(() => db.from('centurian_space_tasks').select('task_id').eq('space_id',sp.id).order('task_id'));if(generation!==spaceGeneration||view!=='Project Spaces')return;const linkedIds=new Set(linked.map(item=>item.task_id));let tasks=rows.filter(t=>linkedIds.has(t.id)&&!t.private&&!t.archived_at);
  if(spaceTab==='files'){projectFilesPanel(panel,sp.id,tasks);return}
  if(permit('can_submit'))panel.append(actionButton('New task',()=>createSpaceTask(sp),'primary'));
- if(admin){let f=makeEl('form',undefined,'quickadd'),sel=makeEl('select');for(let t of rows.filter(t=>!t.private&&!t.archived_at&&!linkedIds.has(t.id))){let o=makeEl('option',t.project+' — '+t.description);o.value=t.id;sel.append(o)}let b=makeEl('button','Link existing task','primary');b.disabled=!sel.options.length;f.append(sel,b);f.onsubmit=async e=>{e.preventDefault();try{await check(await db.from('centurian_space_tasks').insert({space_id:sp.id,task_id:sel.value}));renderSpaces()}catch(e){notice(e.message)}};panel.append(f)}
+
  const rendered = new Set();
  const children = tasks.reduce((group, task) => {
    if (!group.has(task.parent_id)) group.set(task.parent_id, []);
@@ -828,6 +906,7 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
    line.append(makeEl('strong', task.description),
      projectTaskControl(task, 'Owner:', 'owner', taskOwnerName(task)),
      projectTaskControl(task, 'Due:', 'due', task.due || 'No due date'),
+     ...(task.activity_id?[makeEl('small',betaDueLabel(task))]:[]),
      makeEl('span', displayStatus(task), colorClass('status', displayStatus(task))),
      actionButton('Open', () => edit(task)));
    if (permit('can_submit') && canCreateSpaceChild(task)) {
@@ -852,7 +931,7 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
        }
      }));
    }
-   if (admin) line.append(actionButton('Unlink', async () => {
+   if (admin && !task.project_id) line.append(actionButton('Unlink', async () => {
      try {
        check(await db.from('centurian_space_tasks').delete().eq('space_id',sp.id).eq('task_id',task.id));
        renderSpaces();
@@ -900,7 +979,7 @@ function startRealtime() {
   if (realtimeChannel) return;
   connectionState('Connecting');
   realtimeChannel = db.channel('centurian-live');
-  for (const table of ['tasks','task_notifications','task_members','task_personnel','centurian_spaces','centurian_space_members','centurian_space_tasks']) {
+  for (const table of ['tasks','task_notifications','task_members','task_personnel','centurian_spaces','centurian_space_members','centurian_space_tasks','beta_projects','beta_programme','beta_settings']) {
     realtimeChannel.on('postgres_changes',{event:'*',schema:'public',table}, () => {
       scheduleSync();
       if (table === 'centurian_spaces' || table === 'centurian_space_members') scheduleUnreadRefresh();
@@ -927,5 +1006,527 @@ setInterval(() => {
   if (liveState!=='Live') scheduleSync();
   scheduleUnreadRefresh();
 }, 60000);
+const resourceKinds=['Surveyor','Installation crew','HIAB','Dedicated delivery','ROI/NI delivery','Electrician','Access equipment'];
+function betaTable(headers) {
+  const table=makeEl('table'), header=makeEl('tr');
+  header.append(...headers.map(label=>makeEl('th',label)));
+  table.append(header);
+  return table;
+}
+const formatProgrammeDate=value=>new Date(value+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const phaseNames=['Quote','Survey','Design','Manufacture','Install'];
+const openProgramme=(id,activity)=>{
+  betaJob=id;
+  if(activity)expandedProgramme.add(activity);
+  renderBetaProjects();
+};
+function showProgrammeTracker(root) {
+  const table=betaTable(['Project','Customer / site',...phaseNames,'Next date']);
+  for(const project of betaProjects) {
+    const items=betaTrackerItems.filter(item=>item.project_id===project.id);
+    const row=makeEl('tr'), job=makeEl('td');
+    job.append(actionButton(project.name,()=>openProgramme(project.id)));
+    if(project.reference)job.append(makeEl('small',project.reference));
+    row.append(job,makeEl('td',project.customer+' · '+project.site));
+    for(const phase of phaseNames) {
+      const cell=makeEl('td'), matches=items.filter(item=>item.label===phase||item.label.startsWith(phase+' ')||(phase==='Install'&&/^Visit\b/i.test(item.label)));
+      if(!matches.length)cell.textContent='No activity';
+      else cell.append(actionButton(matches.map(item=>item.actual_finish?'Actual '+formatProgrammeDate(item.actual_finish)
+        :item.finish?(item.finish<today()?'Overdue ':'Planned ')+formatProgrammeDate(item.finish):'Unscheduled').join(' / '),()=>{
+        for(const item of matches)expandedProgramme.add(item.id);
+        openProgramme(project.id);
+      }));
+      row.append(cell);
+    }
+    const next=items.map(item=>item.finish).filter(Boolean).sort()[0];
+    row.append(makeEl('td',next?formatProgrammeDate(next):'Unscheduled'));
+    table.append(row);
+  }
+  const scroll=makeEl('div',undefined,'beta-overflow');scroll.append(table);root.append(scroll);
+}
+let betaHomeLayout='List', betaHomePerson, betaHomeDate;
+function showProgrammeHome(root) {
+  const columns=makeEl('div',undefined,'beta-home'), work=makeEl('section'), projects=makeEl('section');
+  betaHomePerson??=actor; betaHomeDate??=today();
+  const open=rows.filter(task=>(!betaHomePerson||task.owner===betaHomePerson)&&openTask(task)&&!task.private);
+  const taskButton=task=>actionButton(task.description+' · '+task.project+' · '+(taskOwnerName(task))+' · '+(task.due||'Undated'),()=>{
+    if(task.activity_id){betaReturn='Home / My Work';betaFocus={activity:task.activity_id,task:task.id};openProgramme(task.project_id,task.activity_id);}
+    else edit(task);
+  });
+  const controls=makeEl('div',undefined,'bar'), owner=makeEl('select'), date=makeEl('input');
+  owner.setAttribute('aria-label','Work owner');
+  owner.innerHTML='<option value="">All visible work</option>'+ownerValues(actor).filter(Boolean)
+    .map(value=>'<option value="'+esc(value)+'">'+esc(personName(value))+'</option>').join('');
+  owner.value=betaHomePerson;owner.onchange=()=>{betaHomePerson=owner.value;renderBetaProjects();};
+  date.type='date';date.value=betaHomeDate;date.setAttribute('aria-label','Calendar start');
+  date.onchange=()=>{if(date.value){betaHomeDate=date.value;renderBetaProjects();}};
+  controls.append(owner,date,...['List','Calendar'].map(mode=>actionButton(mode,()=>{betaHomeLayout=mode;renderBetaProjects();},mode===betaHomeLayout?'primary':'secondary')));
+  work.append(makeEl('h3','Tasks to do · '+open.length),controls);
+  if(betaHomeLayout==='Calendar'){
+    const last=moveDate(betaHomeDate,6);
+    for(let day=0;day<7;day++){
+      const value=moveDate(betaHomeDate,day);
+      work.append(makeEl('strong',formatProgrammeDate(value)),...open.filter(task=>task.due===value).map(taskButton));
+    }
+    work.append(makeEl('h4','Outside this week or undated'),
+      ...open.filter(task=>!task.due||task.due<betaHomeDate||task.due>last).map(taskButton));
+  }else work.append(...open.map(taskButton));
+  projects.append(makeEl('h3','Current projects'));
+  for(const project of betaProjects)projects.append(actionButton(project.name,()=>openProgramme(project.id)));
+  columns.append(work,projects);root.append(columns);
+}
+function renderProgrammeContexts(panel,item,project,records,run) {
+  panel.append(makeEl('h4','Resource requirements'));
+  const resourceForm=(existing)=>{
+    const form=makeEl('form',undefined,'beta-form'), id=existing?.id||crypto.randomUUID();
+    form.innerHTML=select('Type','kind',resourceKinds,existing?.kind||resourceKinds[0])+
+      field('Quantity','quantity',existing?.quantity||1,'number',true)+field('Specification','detail',existing?.detail||'')+
+      '<small>Anticipated · '+esc(item.finish||'Undated')+'</small><button class="secondary">'+(existing?'Save requirement':'Add requirement')+'</button>';
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const value=Object.fromEntries(new FormData(form));
+      run('beta_save_resource',{p_project:project.id,p_item:item.id,p_id:id,p_kind:value.kind,p_quantity:Number(value.quantity),p_detail:value.detail},form);
+    };
+    return form;
+  };
+  panel.append(...records.filter(row=>row.activity_id===item.id).map(resourceForm),resourceForm());
+  const notes=makeEl('form',undefined,'beta-form');
+  const visitFields=['Crew / subcontractor','Sign marks / scope','Access / method','Transport / delivery','Travel / accommodation','Site readiness / RAMS'];
+  notes.innerHTML='<label>Notes<textarea name="notes" maxlength="8000">'+esc(item.notes||'')+'</textarea></label><button class="secondary">Save notes</button>';
+  const visitForm=makeEl('form',undefined,'beta-form');
+  if(/^install|^visit/i.test(item.label)){
+    visitForm.innerHTML='<h4>Visit planning</h4>'+visitFields.map((label,index)=>field(label,'visit'+index,item.visit_context?.[label]||'')).join('')+
+      '<button class="secondary">Save visit planning</button>';
+    visitForm.onsubmit=event=>{
+      event.preventDefault();
+      const values=Object.fromEntries(new FormData(visitForm)),visit={};
+      for(const [index,label] of visitFields.entries())if(values['visit'+index])visit[label]=values['visit'+index];
+      run('beta_edit_details',{p_project:project.id,p_item:item.id,p_version:item.version,p_notes:item.notes||'',p_visit:visit},visitForm);
+    };
+    panel.children[0].after(visitForm);
+  }
+  notes.onsubmit=event=>{
+    event.preventDefault();
+    const data=Object.fromEntries(new FormData(notes)), visit=item.visit_context||{};
+    run('beta_edit_details',{p_project:project.id,p_item:item.id,p_version:item.version,p_notes:data.notes,p_visit:visit},notes);
+  };
+  panel.append(notes);
+}
+let betaProjects = [], betaSettings, betaJob, betaGeneration = 0;
+const betaRosters = new Map();
+let betaMode="Project tracker", betaTrackerItems=[], betaFocus, betaReturn;
+const expandedProgramme = new Set();
+const dayStamp = value => Date.parse(value+'T00:00:00Z')/86400000;
+const moveDate = (value, days) => new Date((dayStamp(value)+days)*86400000).toISOString().slice(0,10);
+const betaDueLabel = task => task.follows_programme ? 'Follows programme finish'+
+  (task.deadline_offset ? ' ('+(task.deadline_offset>0?'+':'')+task.deadline_offset+' days)' : '')
+  : 'Independent deadline';
+
+async function fetchBetaProjects() {
+  const data = await readPages(() => db.from('beta_projects')
+    .select('*,centurian_spaces(name)').order('id'));
+  betaProjects = data.map(project => ({...project,name:project.centurian_spaces.name}));
+}
+function betaProjectSelect(required = true) {
+  return '<label>Project<select name="project_id" '+(required?'required':'')+'><option value="">Select a project</option>'+
+    betaProjects.map(project=>'<option value="'+esc(project.id)+'">'+esc(project.name)+'</option>').join('')+'</select></label>';
+}
+function openBetaSpace(project, tab) {
+  view='Project Spaces'; selectedSpace=project.id; spaceTab=tab; render();
+}
+function renderBetaProjects() {
+  const generation=++betaGeneration, root=$('content');
+  root.replaceChildren(makeEl('p','Loading projects…'));
+  render().catch(failure => {
+    if (generation===betaGeneration && view==='Projects') root.replaceChildren(makeEl('p',failure.message,'urgent'));
+  });
+  async function render() {
+    await fetchBetaProjects();
+    betaSettings=check(await db.from('beta_settings').select('creation_enabled').single());
+    if (generation!==betaGeneration || view!=='Projects') return;
+    root.replaceChildren();
+    if (!betaJob) {
+      const modes=makeEl('div',undefined,'bar');
+      for(const mode of ['Home / My Work','Project tracker','Project programme']){
+        modes.append(actionButton(mode,()=>{betaMode=mode;renderBetaProjects();},mode===betaMode?'primary':'secondary'));
+      }
+      root.append(modes);
+      if(betaMode==='Home / My Work')showProgrammeHome(root);
+      else if(betaMode==='Project tracker'){
+        betaTrackerItems=await readPages(()=>db.from('beta_programme').select('*').order('project_id').order('position').order('id'));
+        if(generation===betaGeneration && view==='Projects')showProjectList(root);
+      }else showProjectList(root);
+    }
+    else {
+      const project=betaProjects.find(item=>item.id===betaJob);
+      if (!project) {betaJob=null;showProjectList(root);return;}
+      await showBetaProgramme(root,project,()=>generation===betaGeneration && view==='Projects');
+    }
+  }
+}
+
+function showProjectList(root) {
+  if (admin) {
+    const toggle=makeEl('input');
+    toggle.type='checkbox';toggle.checked=betaSettings.creation_enabled;
+    const label=makeEl('label',' Allow job creation');
+    label.prepend(toggle);root.append(label);
+    toggle.onchange=async()=>{
+      toggle.disabled=true;
+      try {
+        check(await db.from('beta_settings').update({creation_enabled:toggle.checked}).eq('singleton',true));
+        renderBetaProjects();
+      } catch (failure) {notice(failure.message);toggle.checked=!toggle.checked;toggle.disabled=false;}
+    };
+  }
+  if(admin&&betaSettings.creation_enabled){
+    const adopt=actionButton('Set up a project from an existing Space',async()=>{
+      try{
+        const spaces=(await readPages(()=>db.from('centurian_spaces').select('id,name').order('id')))
+          .filter(space=>!betaProjects.some(project=>project.id===space.id));
+        const form=makeEl('form',undefined,'beta-form');
+        const selectSpace=makeEl('select');
+        selectSpace.name='space';selectSpace.required=true;selectSpace.setAttribute('aria-label','Existing Space');
+        selectSpace.append(new Option('Select an existing Space',''));
+        for(const space of spaces)selectSpace.append(new Option(space.name,space.id));
+        form.append(selectSpace);
+        form.insertAdjacentHTML('beforeend',field('Customer','customer','','text',true)+
+          field('Site','site','','text',true)+field('Reference (optional)','reference')+
+          '<button class="primary">Set up project</button>');
+        adopt.replaceWith(form);
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          const fields=Object.fromEntries(new FormData(form)),button=form.querySelector('button');
+          button.disabled=true;
+          try{
+            betaJob=check(await db.rpc('beta_adopt_space',{
+              p_space:fields.space,p_customer:fields.customer,p_site:fields.site,p_reference:fields.reference
+            }));
+            renderBetaProjects();
+          }catch(failure){notice(failure.message);button.disabled=false;}
+        };
+      }catch(failure){notice(failure.message);}
+    });
+    root.append(adopt);
+  }
+  if (betaSettings.creation_enabled) {
+    const form=makeEl('form',undefined,'beta-form'), error=makeEl('p','','urgent');
+    form.innerHTML='<h3>New project</h3>'+field('Job name','name','','text',true)+
+      field('Customer','customer','','text',true)+field('Site','site','','text',true)+
+      field('Reference (optional)','reference')+'<button class="primary">Create project</button>';
+    const request=crypto.randomUUID();
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const button=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
+      button.disabled=true;
+      try {
+        betaJob=check(await db.rpc('beta_create_project',{
+          p_id:request,p_name:fields.name,p_customer:fields.customer,p_site:fields.site,p_reference:fields.reference
+        }));
+        renderBetaProjects();
+      } catch (failure) {error.textContent=failure.message;button.disabled=false;}
+    };
+    root.append(form,error);
+  }
+  if(betaMode==='Project tracker'&&betaProjects.length){showProgrammeTracker(root);return;}
+  for (const project of betaProjects) {
+    const card=makeEl('div',undefined,'beta-project');
+    card.append(actionButton(project.name,()=>{betaJob=project.id;renderBetaProjects();}),
+      makeEl('span',[project.customer,project.site,project.reference].filter(Boolean).join(' · ')));
+    root.append(card);
+  }
+  if (!betaProjects.length) root.append(makeEl('p','No projects yet.','muted'));
+}
+
+async function showBetaProgramme(root,project,active) {
+  const [items,people,baseline,data,history]=await Promise.all([
+    readPages(()=>db.from('beta_programme').select('*').eq('project_id',project.id).order('position').order('id')),
+    db.rpc('centurian_mention_candidates',{p_space:project.id}),
+    db.from('beta_baselines').select('*').eq('project_id',project.id).maybeSingle(),
+    readPages(()=>db.from('beta_resources').select('*').order('id')),
+    readPages(()=>db.from('beta_programme_history').select('*').eq('project_id',project.id)
+      .order('created_at',{ascending:false}).order('id'))
+  ]);
+  const roster=(people.data||[]).map(person=>person.handle+'@butterfieldsigns.co.uk');
+  betaRosters.set(project.id,roster);
+  if (!active()) return;
+  const snapshot=check(baseline);
+  const forecasts=items.filter(item=>!item.milestone&&item.finish).map(item=>item.finish).sort();
+  const target=items.find(item=>item.milestone&&/^(pc|handover|pc \/ handover)$/i.test(item.label))?.finish;
+  const forecast=forecasts.at(-1);
+  const run=async (method,params,form)=>{
+    if(busy)return;
+    busy=true;
+    const controls=form?[...form.elements]:[];
+    for(const control of controls)control.disabled=true;
+    try {check(await db.rpc(method,params));renderBetaProjects();}
+    catch(failure){notice(failure.message);}
+    finally{
+      busy=false;
+      for(const control of controls)control.disabled=false;
+      resumeRealtimeRefresh();
+    }
+  };
+  const nav=makeEl('div',undefined,'bar');
+  nav.append(actionButton(betaReturn?'Return to '+betaReturn:'All projects',()=>{
+    const destination=betaReturn;betaJob=null;betaReturn=null;
+    if(destination==='Work Management'){view=destination;render();}
+    else {if(destination)betaMode=destination;renderBetaProjects();}
+
+  }),
+    actionButton('Chat',()=>openBetaSpace(project,'chat')),
+    actionButton('Files',()=>openBetaSpace(project,'files')),
+    actionButton('Project tasks',()=>openBetaSpace(project,'tasks')));
+  root.append(nav,makeEl('h2',project.name),makeEl('p',[project.customer,project.site,project.reference].filter(Boolean).join(' · ')));
+  const summary=makeEl('div',undefined,'beta-summary');
+  for(const [label,value] of [['Target',target||'No target set'],['Planning forecast',forecast||'Unscheduled'],
+    ['Target comparison',target&&forecast?(forecast>target?'Forecast exceeds target':'Within target'):'No comparison'],
+    ['Baseline forecast',snapshot?.forecast||'No dated baseline']]){
+    const cell=makeEl('div');cell.append(makeEl('strong',label),makeEl('div',value));summary.append(cell);
+  }
+  root.append(summary);
+  const controls=makeEl('div',undefined,'bar');
+  controls.append(makeEl('strong','Overall programme'));
+  if(admin&&!snapshot)controls.append(actionButton('Save baseline',()=>run('beta_capture_baseline',{p_project:project.id})));
+  const outlook=makeEl('details');outlook.append(makeEl('summary','Resource outlook'));
+  const resourceTable=betaTable(['Project','Activity','Type','Quantity','Required by','Status','Details']);
+  const linkedItems=await readPages(()=>db.from('beta_programme').select('id,project_id,label,finish').order('id'));
+  if(!active())return;
+  for(const record of data){
+    const source=linkedItems.find(item=>item.id===record.activity_id), job=betaProjects.find(item=>item.id===record.project_id);
+    if(!source||!job)continue;
+    const row=makeEl('tr'), cell=makeEl('td');
+    cell.append(actionButton(source.label,()=>openProgramme(job.id,source.id)));
+    row.append(makeEl('td',job.name),cell,...[record.kind,record.quantity,source.finish||'Undated','Anticipated',record.detail].map(value=>makeEl('td',value)));
+    resourceTable.append(row);
+  }
+  outlook.append(resourceTable);controls.append(actionButton('Resource outlook',()=>{outlook.open=true;outlook.scrollIntoView({block:'start'});}));
+  root.append(controls,makeEl('h3','Programme milestones'));
+  for(const item of items.filter(item=>item.milestone)){
+    const row=makeEl('div',undefined,'bar');
+    row.append(makeEl('span',item.label+' · '+(item.finish||'Undated')),
+      actionButton('Edit date',()=>{expandedProgramme.add(item.id);betaFocus={activity:item.id};renderBetaProjects();}),
+      actionButton('Remove milestone',()=>run('beta_remove_milestone',{p_project:project.id,p_item:item.id,p_version:item.version})));
+    root.append(row);
+  }
+  const markerForm=makeEl('form',undefined,'beta-form'), markerId=crypto.randomUUID();
+  markerForm.innerHTML=field('Milestone name','marker','','text',true)+field('Milestone date','markerDate','','date')+
+    '<button class="secondary">Add milestone</button>';
+  markerForm.onsubmit=event=>{
+    event.preventDefault();
+    const data=Object.fromEntries(new FormData(markerForm));
+    run('beta_add_milestone',{p_project:project.id,p_id:markerId,p_label:data.marker,p_date:data.markerDate||null});
+  };
+  root.append(markerForm);
+  const add=makeEl('form',undefined,'beta-form');
+  add.innerHTML=field('Activity name','label','','text',true)+'<button class="secondary">Add activity</button>';
+  const newItem=crypto.randomUUID();
+  add.onsubmit=async event=>{
+    event.preventDefault();
+    const fields=Object.fromEntries(new FormData(add)),button=add.querySelector('button');
+    button.disabled=true;
+    try {
+      check(await db.rpc('beta_add_item',{p_project:project.id,p_id:newItem,p_label:fields.label,p_milestone:false}));
+      renderBetaProjects();
+    } catch(failure) {notice(failure.message);button.disabled=false;}
+  };
+  root.append(add,makeEl('h3','Programme'));
+  const dates=[...items.flatMap(item=>[item.starts,item.finish,item.accepted_finish,item.actual_finish]),
+    ...Object.values(snapshot?.items||{}).flatMap(item=>[item.starts,item.finish])].filter(Boolean).sort();
+  const first=dates[0]||today(), span=Math.max(21,dayStamp(dates.at(-1)||first)-dayStamp(first)+5);
+  const chart=makeEl('div',undefined,'beta-gantt');
+  const overflow=makeEl('div',undefined,'beta-overflow');overflow.append(chart);root.append(overflow);
+  chart.style.minWidth=(230+span*26)+'px';
+  chart.append(makeEl('p',dates.length?'Timeline starts '+first:'All programme items are undated. Expand a row to schedule it.','muted'));
+  if (dates.length) {
+    const scale=makeEl('div',undefined,'beta-row'), ticks=makeEl('div',undefined,'beta-track');
+    const interval=7;
+    for(let day=0;day<span;day+=interval){
+      const tick=makeEl('small',formatProgrammeDate(moveDate(first,day)),'beta-tick');
+      tick.style.left=(day/span*100)+'%';
+      ticks.append(tick);
+    }
+    scale.append(makeEl('strong','Activity'),ticks);
+    chart.append(scale);
+  }
+  for(const item of items) {
+    const expanded=expandedProgramme.has(item.id), row=makeEl('div',undefined,'beta-row');
+    const open=actionButton((expanded?'▾ ':'▸ ')+item.label,()=>{
+      if (expanded) expandedProgramme.delete(item.id); else expandedProgramme.add(item.id);
+      renderBetaProjects();
+    });
+    open.setAttribute('aria-expanded',String(expanded));
+    const label=makeEl('div',undefined,'beta-label');label.append(open,
+      makeEl('div',item.finish?(item.starts?formatProgrammeDate(item.starts)+' – ':'')+formatProgrammeDate(item.finish):'Unscheduled','muted'));
+    if(!item.milestone)label.append(actionButton('+ Action',()=>{
+      expandedProgramme.add(item.id);betaFocus={activity:item.id,add:true};renderBetaProjects();
+    }));
+    label.append(actionButton('Notes / details',()=>{
+      expandedProgramme.add(item.id);betaFocus={activity:item.id};renderBetaProjects();
+    }));
+    row.append(label);
+    const line=makeEl('div',undefined,'beta-track');
+    line.style.setProperty('--day',100/span+'%');
+    const firstWeekday=new Date(first+'T12:00:00Z').getUTCDay();
+    const firstSaturday=(6-firstWeekday+7)%7;
+    const bandStart=(firstSaturday-7)*100/span, bandEnd=(firstSaturday-5)*100/span;
+    line.style.backgroundImage='repeating-linear-gradient(90deg,#deddda70 '+bandStart+'%,#deddda70 '+bandEnd+'%,transparent '+bandEnd+'%,transparent '+(firstSaturday*100/span)+'%),'+
+      'repeating-linear-gradient(90deg,#deddda 0,#deddda 1px,transparent 1px,transparent var(--day))';
+    for(const marker of items.filter(candidate=>candidate.milestone&&candidate.finish)){
+      const mark=makeEl('span',item.id===marker.id?marker.label:undefined,'beta-marker');
+      mark.classList.toggle('target',marker.finish===target&&/^(pc|handover)/i.test(marker.label));
+      mark.style.left=(dayStamp(marker.finish)-dayStamp(first))/span*100+'%';
+      mark.title=marker.label+' · '+formatProgrammeDate(marker.finish);line.append(mark);
+    }
+    const original=snapshot?.items?.[item.id];
+    if(original?.finish){
+      const trace=makeEl('span',undefined,'beta-trace'), begin=original.starts||original.finish;
+      trace.style.left=(dayStamp(begin)-dayStamp(first))/span*100+'%';
+      trace.style.width=(dayStamp(original.finish)-dayStamp(begin)+1)/span*100+'%';
+      trace.title='Saved baseline: '+begin+' to '+original.finish;line.append(trace);
+    }
+    for(const [kind,date] of [['Accepted output',item.accepted_finish],['Actual finish',item.actual_finish]]){
+      if(!date)continue;
+      const marker=makeEl('span',kind==='Actual finish'?'●':'◆','beta-source-marker');
+      marker.classList.toggle('actual',kind==='Actual finish');
+      marker.style.left=(dayStamp(date)-dayStamp(first))/span*100+'%';
+      marker.title=kind+' · '+date;marker.setAttribute('aria-label',marker.title);marker.tabIndex=0;
+      line.append(marker);
+    }
+    row.append(line);chart.append(row);
+    const save=async (start,finish)=>{
+      try {
+        check(await db.rpc('beta_schedule',{p_project:project.id,p_item:item.id,p_version:item.version,
+          p_start:start||null,p_finish:finish||null}));
+        await refresh();
+        renderBetaProjects();
+      } catch(failure) {notice(failure.message);}
+    };
+    if (!item.finish) line.append(makeEl('span','Undated','muted'));
+    else {
+      const bar=makeEl('div',item.milestone?'◆ '+item.finish:item.starts+' → '+item.finish,'beta-bar');
+      bar.style.left=((dayStamp(item.starts||item.finish)-dayStamp(first))/span*100)+'%';
+      bar.style.width=(Math.max(1,dayStamp(item.finish)-dayStamp(item.starts||item.finish)+1)/span*100)+'%';
+      if (!item.milestone&&!item.planning_locked) for (const edge of ['start','finish']) {
+        const grip=makeEl('span',undefined,'beta-grip '+edge);grip.dataset.edge=edge;bar.append(grip);
+      }
+      line.append(bar);
+      bar.classList.toggle('locked',!!item.planning_locked);
+      bar.onpointerdown=event=>{
+        if(event.button!==0||item.planning_locked)return;
+        const x=event.clientX, edge=event.target.dataset.edge, daysPerPixel=span/line.clientWidth;
+        bar.setPointerCapture(event.pointerId);
+        bar.onpointermove=move=>{bar.style.transform='translateX('+(move.clientX-x)+'px)';};
+        bar.onpointercancel=()=>{bar.style.transform='';bar.onpointermove=null;};
+        bar.onpointerup=release=>{
+          bar.style.transform='';bar.onpointermove=null;
+          const delta=Math.round((release.clientX-x)*daysPerPixel);
+          if(!delta)return;
+          const start=item.milestone?null:moveDate(item.starts,edge==='finish'?0:delta);
+          const finish=moveDate(item.finish,edge==='start'?0:delta);
+          if (start && start>finish) {notice('Start must not follow finish.');return;}
+          save(start,finish);
+        };
+      };
+    }
+    if (!expanded) continue;
+    const panel=makeEl('section',undefined,'beta-expanded'), datesForm=makeEl('form',undefined,'beta-form');
+    panel.append(makeEl('h3',item.label+' · '+(item.planning_locked?'Fixed fixture':item.finish?'Planned':'Unscheduled')));
+    if(item.accepted_finish||item.actual_finish)panel.append(makeEl('p',
+      [item.accepted_finish&&'Accepted: '+item.accepted_finish,item.actual_finish&&'Actual: '+item.actual_finish]
+        .filter(Boolean).join(' · '),'muted'));
+    if(!item.planning_locked&&item.starts&&item.finish){
+      const overlaps=items.filter(peer=>peer.planning_locked&&peer.starts&&peer.finish&&item.starts<=peer.finish&&item.finish>=peer.starts);
+      if(overlaps.length)panel.append(makeEl('p','Fixed fixture overlap: '+overlaps.map(peer=>peer.label+' ('+peer.starts+'–'+peer.finish+')').join(', '),'urgent'));
+    }
+    if(!item.milestone)renderProgrammeContexts(panel,item,project,data,run);
+    datesForm.innerHTML=(item.milestone?'':field('Start','start',item.starts||'','date'))+
+      field(item.milestone?'Milestone date':'Required finish','finish',item.finish||'','date')+
+      '<button class="secondary">Save dates</button>';
+    if(item.starts&&item.finish){
+      let weekdays=0;
+      for(let day=dayStamp(item.starts),last=dayStamp(item.finish);day<=last;day++){
+        const weekday=(day+4)%7;
+        if(weekday>0&&weekday<6)weekdays++;
+      }
+      datesForm.append(makeEl('small',weekdays+' weekdays · comparison only'));
+    }
+    datesForm.onsubmit=event=>{
+      event.preventDefault();
+      const fields=Object.fromEntries(new FormData(datesForm));save(fields.start,fields.finish);
+    };
+    const actions=rows.filter(task=>task.activity_id===item.id&&!task.private&&!task.archived_at);
+    if(item.planning_locked)for(const control of datesForm.elements)control.disabled=true;
+    panel.append(datesForm,makeEl('h4','Actions · '+actions.filter(openTask).length+' outstanding'));
+    for (const task of actions) {
+      const action=makeEl('div',undefined,'beta-action');
+      action.dataset.task=task.id;
+      action.append(actionButton(task.description,()=>edit(task)),
+        projectTaskControl(task,'Owner:','owner',taskOwnerName(task)),
+        projectTaskControl(task,'Due:','due',task.due||'Undated'),
+        makeEl('small',betaDueLabel(task)),makeEl('span',displayStatus(task)));
+      if (openTask(task)&&!isMaster(task)&&!['Review','Escalation'].includes(task.request_type)&&canCell(task,'status')&&permit('can_complete')) {
+        const complete=makeEl('input');
+        complete.type='checkbox';complete.setAttribute('aria-label','Complete '+task.description);
+        complete.onchange=async()=>{
+          complete.disabled=true;
+          try {
+            const saved=check(await db.from('tasks').update({status:'Complete'}).eq('id',task.id)
+              .eq('updated_at',task.updated_at).select('id').maybeSingle());
+            if(!saved)throw Error('Task changed. Reopen it and retry.');
+            await refresh();renderBetaProjects();
+          }catch(failure){complete.checked=false;complete.disabled=false;notice(failure.message);}
+        };
+        action.prepend(complete);
+      }
+      panel.append(action);
+    }
+    if (permit('can_submit')) {
+      const form=makeEl('form',undefined,'beta-form');
+      form.innerHTML='<label>Action<input name="action" maxlength="4000" placeholder="Type an action…" required></label>'+
+        select('Department','department',catalogues.departments.filter(d=>d.active).map(d=>d.name),
+          me?.view_departments?.[0]||'General')+
+        (permit('can_allocate')?'<label>Allocate to<select name="owner">'+ownerOptions('',roster)+'</select></label>':'')+field('Deadline (optional)','due','','date')+
+        '<label><input type="checkbox" name="linked" checked> Follow programme</label><button class="primary">Add action</button>';
+      const actionId=crypto.randomUUID();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const fields=Object.fromEntries(new FormData(form)),button=form.querySelector('button');
+        button.disabled=true;
+        try {
+          const action={id:actionId,project_id:project.id,project:project.name,activity_id:item.id,
+            follows_programme:!!fields.linked,description:fields.action.trim(),
+            department:fields.department,due:fields.due||null};
+          if(admin)Object.assign(action,ownerPayload(fields.owner||''));
+          else if(permit('can_allocate')&&fields.owner)action.owner=fields.owner;
+          const inserted=await db.from('tasks').insert(action);
+          if(inserted.error){
+            const existing=check(await db.from('tasks').select('id').eq('id',actionId)
+              .eq('activity_id',item.id).maybeSingle());
+            if(!existing)check(inserted);
+          }
+          await refresh();renderBetaProjects();
+        }catch(failure){notice(failure.message);button.disabled=false;}
+      };
+      panel.append(form);
+    }
+    chart.append(panel);
+    if(betaFocus?.activity===item.id){
+      const focus=betaFocus;betaFocus=null;
+      const selected=focus.task?[...panel.querySelectorAll('[data-task]')].find(row=>row.dataset.task===focus.task)?.querySelector('button')
+        :panel.querySelector(focus.add?'input[name="action"]':'input[name="finish"]');
+      selected?.focus();
+    }
+  }
+  const log=makeEl('details');log.append(makeEl('summary','Activity history'));
+  for(const event of history.slice(0,100)){
+    const label=event.changes.after?.label||event.changes.before?.label||items.find(item=>item.id===event.activity_id)?.label||'Activity';
+    const detail=makeEl('details');detail.append(makeEl('summary',label+' · '+event.kind+' · '+personName(event.actor)+' · '+new Date(event.created_at).toLocaleString('en-GB')),
+      makeEl('pre',JSON.stringify(event.changes,null,2)));
+    log.append(detail);
+  }
+  if(!history.length)log.append(makeEl('p','No programme changes yet.'));
+  root.append(outlook,log);
+}
 launch();
 </script></body></html>
