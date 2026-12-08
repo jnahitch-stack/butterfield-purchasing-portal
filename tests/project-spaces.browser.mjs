@@ -35,9 +35,14 @@ try {
       const space = '00000000-0000-4000-8000-000000000002';
       const source = '00000000-0000-4000-8000-000000000003';
       const now = new Date().toISOString();
+      const legacyId='00000000-0000-4000-8000-000000000099';
+      const childId='00000000-0000-4000-8000-000000000098';
+      const legacy=(id,description,parent_id=null)=>({id,description,parent_id,project:'Old label',
+        department:'General',owner:actor,status:'To do',request_type:'Task',priority:'Normal',
+        created_at:now,updated_at:now,request_details:{}});
       const data = {
         beta_projects:[],beta_settings:[{creation_enabled:true}],beta_programme:[],
-        tasks:[], task_personnel:[], task_members:[], task_notifications:[], task_routing:[],
+        tasks:[legacy(legacyId,'Existing drawing task'),legacy(childId,'Existing child task',legacyId)], task_personnel:[], task_members:[], task_notifications:[], task_routing:[],
         task_departments:[{name:'General',active:true}], task_types:[{name:'Task',active:true}],
         centurian_spaces:[{id:space,name:'Sample site'}], centurian_space_tasks:[],
         centurian_messages:[{id:source,space_id:space,author:'member@butterfieldsigns.co.uk',body:'Check the site drawings',created_at:now}],
@@ -82,6 +87,18 @@ try {
         removeChannel(channel){channels.delete(channel);},
         async rpc(name,args) {
           if (name==='centurian_mention_candidates') return ok([{handle:'member',display_name:'Project Member'}]);
+          if (name==='beta_create_project'){
+            data.beta_projects.push({id:args.p_id,centurian_spaces:{name:args.p_name},customer:args.p_customer,site:args.p_site});
+            data.beta_programme.push({id:crypto.randomUUID(),project_id:args.p_id,label:'Design',milestone:false});
+            return ok(args.p_id);
+          }
+          if (name==='beta_allocate_existing_task'){
+            for(const task of data.tasks.filter(row=>row.id===args.p_task||row.parent_id===args.p_task)){
+              task.project_id=args.p_project;
+              if(task.id===args.p_task && args.p_activity)task.activity_id=args.p_activity;
+            }
+            return ok(null);
+          }
           if (name==='task_admin') return ok(true);
           if (name==='centurian_unread_spaces') return ok(unread ? [{space_id:space}] : []);
           if (name==='centurian_mark_space_read') {unread=false;return ok(null);}
@@ -124,6 +141,37 @@ try {
   const nav = name => page.locator('nav').getByRole('button',{name});
   const exactButton = name => page.getByRole('button',{name,exact:true});
   const waitText = text => page.getByText(text,{exact:true}).first().waitFor();
+  await exactButton('Table').click();
+  const legacyRow = page.locator('tr').filter({hasText:'Existing drawing task'});
+  await legacyRow.getByRole('button',{name:'Allocate project',exact:true}).click();
+  await exactButton('Create a project').click();
+  await page.locator('#modal input[name=name]').fill('Riverside Works');
+  await page.locator('#modal input[name=customer]').fill('Synthetic customer');
+  await page.locator('#modal input[name=site]').fill('Synthetic site');
+  await exactButton('Create project').click();
+  await page.getByRole('heading',{name:'Allocate project',exact:true}).waitFor();
+  await exactButton('Link task and subtasks').click();
+  await legacyRow.getByText('Riverside Works',{exact:false}).waitFor();
+  const linked=await page.evaluate(()=>window.fixture.data.tasks.slice(0,2));
+  assert.equal(linked[0].project_id,linked[1].project_id);
+  assert.equal(linked[0].owner,'admin@butterfieldsigns.co.uk');
+  await legacyRow.getByRole('button',{name:'Link programme activity',exact:true}).click();
+  const activity=page.getByRole('combobox',{name:'Programme activity'});
+  await activity.selectOption({label:'Design'});
+  await exactButton('Link activity').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  const linkedActivity=await page.evaluate(()=>({
+    actual:window.fixture.data.tasks[0].activity_id,
+    expected:window.fixture.data.beta_programme[0].id,
+    child:window.fixture.data.tasks[1].activity_id
+  }));
+  assert.equal(linkedActivity.actual,linkedActivity.expected);
+  assert.equal(linkedActivity.child,undefined);
+  const filter=page.getByRole('combobox',{name:'Filter by project'});
+  await filter.selectOption('@unlinked');
+  await legacyRow.waitFor({state:'hidden'});
+  await filter.selectOption('');
+  await exactButton('Calendar').click();
   await nav(/Project Spaces.*unread/).waitFor();
   await nav(/Project Spaces/).click();
   await waitText('Check the site drawings');
@@ -213,7 +261,7 @@ try {
   await child.waitFor();
   await child.getByRole('button',{name:'Complete',exact:true}).click();
   await child.getByText('Complete',{exact:true}).waitFor();
-  const tasks = await page.evaluate(() => window.fixture.data.tasks);
+  const tasks = await page.evaluate(() => window.fixture.data.tasks.slice(2));
   assert.equal(tasks[1].parent_id,tasks[0].id);
   assert.equal(tasks[1].due,due);
   assert.equal(tasks[1].owner,'admin@butterfieldsigns.co.uk');
