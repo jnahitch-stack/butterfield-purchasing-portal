@@ -4,7 +4,12 @@ import {createServer} from 'node:http';
 import {chromium} from 'playwright-core';
 
 const html = await readFile(new URL('../centurian/index.html', import.meta.url), 'utf8');
-const server = createServer((_, response) => {
+const server = createServer((request, response) => {
+  if(request.url==='/beta-config.json'){
+    response.writeHead(200,{'Content-Type':'application/json'});
+    response.end(JSON.stringify({url:'http://127.0.0.1:54321',publishableKey:'synthetic'}));
+    return;
+  }
   response.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
   response.end(html);
 });
@@ -31,6 +36,7 @@ try {
       const source = '00000000-0000-4000-8000-000000000003';
       const now = new Date().toISOString();
       const data = {
+        beta_projects:[],beta_settings:[{creation_enabled:true}],beta_programme:[],
         tasks:[], task_personnel:[], task_members:[], task_notifications:[], task_routing:[],
         task_departments:[{name:'General',active:true}], task_types:[{name:'Task',active:true}],
         centurian_spaces:[{id:space,name:'Sample site'}], centurian_space_tasks:[],
@@ -51,6 +57,7 @@ try {
         eq(field,value) {this.filters.push(row=>row[field]===value);return this;}
         is(field,value) {this.filters.push(row=>row[field]===value);return this;}
         in(field,values) {this.filters.push(row=>values.includes(row[field]));return this;}
+        single() {return this.maybeSingle();}
         maybeSingle() {this.one=true;return this;}
         update(payload) {this.payload=payload;return this;}
         then(resolve,reject) {
