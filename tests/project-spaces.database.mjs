@@ -243,5 +243,13 @@ const [rootState]=await rows('select activity_id from public.tasks where id=$1',
 assert.equal(rootState.activity_id,null);
 await asUser(member,'member');
 await assert.rejects(allocate(legacyChild,project,survey,datedVersion.updated_at),/Administrator/);
+await reset();
+await db.exec(readFileSync(new URL('20261209100000_department_functions.sql',migrations),'utf8'));
+await asUser(admin,'admin');
+await rows("update public.task_departments set function_name='Commercial' where name='General'");
+assert.deepEqual(await rows("select function_name from public.task_departments where name='General'"),[{function_name:'Commercial'}]);
+await asUser(member,'member');
+await rows("update public.task_departments set function_name='Production' where name='General'");
+assert.deepEqual(await rows("select function_name from public.task_departments where name='General'"),[{function_name:'Commercial'}]);
 console.log('Pre-construction data regression passed.');
 await db.close();
