@@ -65,7 +65,15 @@ try {
         single() {return this.maybeSingle();}
         maybeSingle() {this.one=true;return this;}
         update(payload) {this.payload=payload;return this;}
+        insert(payload) {this.inserted=payload;return this;}
         then(resolve,reject) {
+          if(this.inserted){
+            const parent=data.tasks.find(task=>task.id===this.inserted.parent_id);
+            const row={id:crypto.randomUUID(),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),
+              project_id:parent?.project_id,activity_id:parent?.activity_id,status:'To do',author:actor,...this.inserted};
+            data[this.table].push(row);
+            return Promise.resolve(ok(null)).then(resolve,reject);
+          }
           let rows = (data[this.table] || []).filter(row=>this.filters.every(match=>match(row)));
           if (this.payload) for (const row of rows) Object.assign(row,this.payload,{updated_at:new Date().toISOString()});
           if (this.take) rows=rows.slice(this.skip || 0,(this.skip || 0)+this.take);
@@ -118,7 +126,7 @@ try {
           if (name==='centurian_create_space_task') {
             const id = crypto.randomUUID();
             data.tasks.push({
-              id,project:'Sample site',description:args.p_description,department:args.p_department,
+              id,project_id:space,project:'Sample site',description:args.p_description,department:args.p_department,
               owner:args.p_owner,status:'To do',priority:args.p_priority,due:args.p_due,
               parent_id:args.p_parent, created_by:actor, request_type:'Task',
               request_details:{startDate:args.p_start,sourceSpaceId:space,sourceMessageId:args.p_message},
@@ -171,6 +179,24 @@ try {
   await filter.selectOption('@unlinked');
   await legacyRow.waitFor({state:'hidden'});
   await filter.selectOption('');
+  const grouping=page.getByRole('combobox',{name:'Group tasks by'});
+  await grouping.selectOption('Client');
+  const client=page.locator('[data-task-group]').filter({hasText:'Synthetic customer'}).first();
+  await client.click();
+  await legacyRow.waitFor({state:'hidden'});
+  await client.click();
+  await legacyRow.waitFor();
+  await legacyRow.locator('[data-expand]').click();
+  await page.locator('tr').filter({hasText:'Existing child task'}).waitFor();
+  await page.getByRole('checkbox',{name:'Show subtasks'}).uncheck();
+  await page.locator('tr').filter({hasText:'Existing child task'}).waitFor({state:'hidden'});
+  await page.getByRole('checkbox',{name:'Show subtasks'}).check();
+  await legacyRow.getByRole('button',{name:'+ Subtask',exact:true}).click();
+  const subtaskForm=page.locator('#create');
+  await subtaskForm.locator('textarea').fill('Subtask added from table');
+  await subtaskForm.getByRole('button',{name:'Add task',exact:true}).click();
+  await page.locator('tr').filter({hasText:'Subtask added from table'}).waitFor();
+  await grouping.selectOption('');
   await exactButton('Calendar').click();
   await nav(/Project Spaces.*unread/).waitFor();
   await nav(/Project Spaces/).click();
@@ -261,10 +287,35 @@ try {
   await child.waitFor();
   await child.getByRole('button',{name:'Complete',exact:true}).click();
   await child.getByText('Complete',{exact:true}).waitFor();
-  const tasks = await page.evaluate(() => window.fixture.data.tasks.slice(2));
+  const tasks = await page.evaluate(() => window.fixture.data.tasks.filter(task=>task.project==='Sample site'));
   assert.equal(tasks[1].parent_id,tasks[0].id);
   assert.equal(tasks[1].due,due);
   assert.equal(tasks[1].owner,'admin@butterfieldsigns.co.uk');
+  await exactButton('Chat').click();
+  await page.getByText(/^Task threads/).click();
+  await page.locator('details[open]').getByRole('button',{name:'Check the site drawings',exact:true}).click();
+  await page.getByRole('textbox',{name:'Task comment'}).fill('Task thread message');
+  await page.locator('[data-project-task-thread]').getByRole('button',{name:'Send',exact:true}).click();
+  await page.getByText('Task thread message',{exact:true}).waitFor();
+  const sentComment=await page.evaluate(()=>window.fixture.data.centurian_messages.find(message=>message.body==='Task thread message'));
+  assert.equal(sentComment.task_id,tasks[0].id);
+  assert.equal(sentComment.space_id,undefined);
+  await nav('Projects').click();
+  await page.getByRole('button',{name:'Riverside Works',exact:true}).click();
+  const design=page.locator('.beta-row').filter({hasText:'Design'});
+  await design.getByRole('button',{name:'+ Action',exact:true}).click();
+  const actionInput=page.locator('.beta-expanded input[name=action]');
+  await actionInput.fill('New action without refreshing');
+  const actionForm=await actionInput.elementHandle();
+  await page.getByRole('button',{name:'Add action',exact:true}).click();
+  const action=page.locator('.beta-action').filter({hasText:'New action without refreshing'});
+  await action.waitFor();
+  assert.equal(await actionForm.evaluate(element=>element.isConnected),true);
+  await action.getByRole('button',{name:'+ Subtask',exact:true}).click();
+  await page.locator('#create textarea').fill('Nested programme action');
+  await page.locator('#create').getByRole('button',{name:'Add task',exact:true}).click();
+  await page.locator('.beta-action').filter({hasText:'Nested programme action'}).waitFor();
+  assert.equal(await actionForm.evaluate(element=>element.isConnected),true);
   assert.deepEqual(errors,[]);
   console.log('Project Spaces browser regression passed.');
 } finally {
