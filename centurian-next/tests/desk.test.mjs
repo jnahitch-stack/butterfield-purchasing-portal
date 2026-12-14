@@ -390,10 +390,13 @@ try {
   const captured=[]
   const chat=[]
   let chatAttempt
+  const spaceUploads=[]
+  const taskUploads=[]
+  let chatFiles=[]
   await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
   await page.route(remote+'/**',async route=>{
     const request=route.request(),parsed=new URL(request.url())
-    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS'}
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, HEAD, POST, OPTIONS'}
     if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
     calls.push([request.method(),parsed.pathname])
     const {pathname,searchParams}=parsed
@@ -403,18 +406,45 @@ try {
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
     if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'}]})
     if(pathname==='/rest/v1/centurian_messages'){
+      if(searchParams.has('task_id'))return route.fulfill({headers,json:[]})
       assert.equal(searchParams.get('space_id'),'eq.space-one')
       return route.fulfill({headers,json:[...chat].reverse()})
+    }
+    if(pathname==='/rest/v1/centurian_project_files')return route.fulfill({headers,json:chatFiles})
+    if(pathname.startsWith('/storage/v1/object/centurian-project-files/')){
+      assert.match(pathname,new RegExp('/space-one/'+user.id+'/[0-9a-f-]+-quote.pdf$'))
+      if(request.method()==='HEAD'){
+        assert.deepEqual(spaceUploads,[pathname])
+        return route.fulfill({headers,status:200})
+      }
+      assert.equal(request.method(),'POST')
+      spaceUploads.push(pathname)
+      return route.fulfill({headers,status:503,json:{message:'Upload response lost'}})
+    }
+    if(pathname.startsWith('/storage/v1/object/task-evidence/')){
+      assert.match(pathname,/\/child\/[0-9a-f-]+_proof.txt$/)
+      assert.equal(request.method(),'POST')
+      taskUploads.push(pathname.split('/').at(-1))
+      return route.fulfill({headers,json:{Key:pathname}})
+    }
+    if(pathname==='/storage/v1/object/list/task-evidence'){
+      assert.equal(request.postDataJSON().prefix,'child')
+      return route.fulfill({headers,json:taskUploads.map(name=>({id:name,name}))})
     }
     if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
       const message=request.postDataJSON()
       assert.equal(message.p_space,'space-one')
       assert.equal(message.p_body,'Check the quote')
+      assert.deepEqual(message.p_files,[{
+        object_path:spaceUploads[0].replace('/storage/v1/object/centurian-project-files/',''),
+        file_name:'quote.pdf',mime_type:'application/pdf',size_bytes:5
+      }])
       if(!chatAttempt){
         chatAttempt=message.p_submission
         return route.fulfill({headers,status:503,json:{message:'Temporary outage'}})
       }
       assert.equal(message.p_submission,chatAttempt)
+      chatFiles=message.p_files.map(file=>({...file,id:'file-one',message_id:chatAttempt}))
       chat.push({id:chatAttempt,body:message.p_body,author:staff,created_at:'2026-12-14T08:00:00Z',reply_to:null})
       return route.fulfill({headers,json:chatAttempt})
     }
@@ -489,13 +519,22 @@ try {
   const discussion=page.getByRole('region',{name:'Workspace chat'})
   const draft=discussion.getByRole('textbox',{name:'Message',exact:true})
   await draft.fill('Check the quote')
+  await discussion.getByLabel('Attach files').setInputFiles({name:'quote.pdf',mimeType:'application/pdf',buffer:Buffer.from('quote')})
   await discussion.getByRole('button',{name:'Send message'}).click()
-  await discussion.getByRole('alert').getByText('Could not confirm delivery. Your draft is still here.').waitFor()
+  await discussion.getByRole('alert').getByText('Could not confirm the upload. Your files are still selected.').waitFor()
   assert.equal(await draft.inputValue(),'Check the quote')
-  await discussion.getByRole('button',{name:'Send message'}).click()
+  await discussion.getByRole('button',{name:'Retry upload'}).click()
   await discussion.getByText('Check the quote',{exact:true}).waitFor()
+  await discussion.getByRole('listitem').filter({hasText:'Check the quote'}).getByRole('button',{name:'quote.pdf'}).waitFor()
+  assert.equal(spaceUploads.length,1)
   assert.equal(chat.length,1)
   assert.equal(await draft.inputValue(),'')
+  await notebook.getByRole('button',{name:'Open details for Original child'}).click()
+  const attachments=page.getByRole('region',{name:'Task attachments'})
+  await attachments.getByLabel('Attach files').setInputFiles({name:'proof.txt',mimeType:'text/plain',buffer:Buffer.from('proof')})
+  await attachments.getByRole('button',{name:'Upload files'}).click()
+  await attachments.getByRole('button',{name:'proof.txt'}).waitFor()
+  assert.equal(taskUploads.length,1)
   assert.equal(await state(page),null)
   await page.close()
  })
