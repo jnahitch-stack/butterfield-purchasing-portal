@@ -453,11 +453,17 @@ try {
     window.fixture.emit('tasks');
   });
   await exactButton('New notebook').waitFor();
+  const builtIn=page.locator('.nb01-panel').filter({has:page.getByRole('heading',{name:'My Notebook',exact:true})});
+  await builtIn.getByText('Existing drawing task',{exact:true}).waitFor();
+  await builtIn.getByText('Existing child task',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.data.nb01_notebooks.length),0);
   await exactButton('New notebook').click();
   await page.getByRole('textbox',{name:'Notebook name'}).fill('Pilot notebook');
   await exactButton('Save notebook').click();
   const pilot=page.locator('.nb01-panel').filter({hasText:'Pilot notebook'});
   await pilot.getByRole('heading',{name:'Pilot notebook'}).waitFor();
+  await builtIn.getByText('Existing drawing task',{exact:true}).waitFor();
+  assert.equal(await pilot.getByText('Existing drawing task',{exact:true}).count(),0);
   const note=pilot.getByRole('textbox',{name:'Task text',exact:true});
   await page.evaluate(()=>{window.fixture.data.failNotebookReference=true;});
   await note.fill('Capture pilot standalone');
