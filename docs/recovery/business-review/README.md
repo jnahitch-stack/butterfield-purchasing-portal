@@ -17,7 +17,7 @@ For feedback, capture the starting view, the action taken, what you expected and
 - Packaged source `e7ebfc2503fccf2a786398be9cbecb3f3bd73260`. ZIP SHA-256 `a43cd4b909db478637c19196efde5066996224ff4c05cbe9206cacd1a060f631`.
 - The ZIP passed integrity validation. Chromium over localhost passed the synthetic mode label, three navigation destinations, dragging, inline allocation, workspace chat, local file add/download/remove and Inbox. This Cloud browser blocks `file://` navigation, so the localhost method is the verified launch path.
 - The package contains a single HTML application and excludes the connected client. It enforces a Content Security Policy that denies network connections. The smoke test supplied `?mode=staging` and observed only the local HTML request.
-- The existing Next browser fixture suite passed 13 of 13. The connected regression workflow runs the application separately against disposable Supabase services. Results are recorded below.
+- The existing Next browser fixture suite passed 13 of 13. The connected regression workflow separately passed four of four scenarios on package commit `89d89b6be97bfbf849bb3b1ebf62c727808d5b82` against disposable Supabase. It verified anonymous denial, task and file access, automatic cross-session refresh, revocation and draft/preview cleanup, and Inbox pagination. [GitHub Actions run](https://github.com/jnahitch-stack/butterfield-purchasing-portal/actions/runs/49396131275) · [Test evidence](https://github.com/jnahitch-stack/butterfield-purchasing-portal/actions/runs/49396131275/artifacts/16810839548).
 
 ## Connected review and next priorities
 
