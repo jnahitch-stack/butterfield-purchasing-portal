@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import ConnectedDesk from './ConnectedDesk'
 import { createStagingClient, readRegister, type Register, type RegisterTask } from './stagingService'
 
 type Filters = {scope:string;person:string;job:string;status:string;query:string}
@@ -74,8 +75,9 @@ function RegisterView({register}:{register:Register}) {
   </>
 }
 
-export default function Staging(){
+export default function Staging({desk=false}:{desk?:boolean}){
   const [client,setClient]=useState<SupabaseClient>()
+  const origin=useRef('')
   const [register,setRegister]=useState<Register>()
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
@@ -83,7 +85,7 @@ export default function Staging(){
   const operation=useRef(0)
   useEffect(()=>{
     let active=true
-    createStagingClient().then(db=>{if(active){setClient(db);setSetup('')}}).catch(error=>{
+    createStagingClient().then(result=>{if(active){origin.current=result.origin;setClient(result.db);setSetup('')}}).catch(error=>{
       if(active)setSetup(error instanceof Error?error.message:'Staging configuration is unavailable.')
     })
     return ()=>{active=false}
@@ -122,12 +124,13 @@ export default function Staging(){
     if(client)await client.auth.signOut({scope:'local'}).catch(()=>{})
   }
   return <>
-    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>Read-only staging</strong></header>
-    <main className="staging-main">
+    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{desk?'Connected staging desk':'Read-only staging'}</strong></header>
+    <main className={desk&&register?'connected-main':'staging-main'}>
       <h1>Staging task notebook</h1>
       {setup?<p role="status">{setup}</p>:register?<>
         <div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button></div>
-        <RegisterView register={register}/>
+        {desk&&client?<ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
+          reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}/>:<RegisterView register={register}/>}
       </>:<form className="staging-login" onSubmit={signIn}>
         <p>Use an account from the isolated staging project.</p>
         <label>Email<input name="email" type="email" autoComplete="username" required/></label>

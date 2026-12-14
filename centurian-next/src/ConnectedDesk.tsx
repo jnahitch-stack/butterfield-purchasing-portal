@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { Desk } from './Desk'
+import { arrange, emptyFilter, id, type Pad, type State, type Task } from './model'
+import { attachRegisteredTask, captureRegisteredTask, updateRegisteredTask } from './taskGateway'
+import type { Register } from './stagingService'
+
+const standardPad:Pad={id:'tasks',name:'My Notebook',mode:'automatic',references:[],filter:emptyFilter(),
+  desktop:{x:28,y:26,w:505,h:570},z:1,collapsed:false,colour:'sky'}
+
+function layoutKey(project:string,email:string){return 'centurian-next-stage-layout:'+project+':'+email}
+function readLayout(key:string):Pad[]{
+  try{
+    const value:unknown=JSON.parse(localStorage.getItem(key)||'null')
+    if(Array.isArray(value)&&value.every(pad=>pad&&typeof pad.id==='string'&&pad.desktop&&Array.isArray(pad.references)))return value
+  }catch{/* The task register does not depend on browser layout data. */}
+  return [standardPad]
+}
+
+export default function ConnectedDesk({db,origin,register,reload,notice}:{db:SupabaseClient;origin:string;register:Register;
+  reload:()=>Promise<void>;notice:(message:string)=>void}){
+  const key=layoutKey(origin,register.email)
+  const [pads,setPads]=useState(()=>readLayout(key))
+  const [scope,setScope]=useState<State['scope']>('My Work')
+  const [filters,setFilters]=useState(emptyFilter)
+  const [focus,setFocus]=useState<string>()
+  const [folded,setFolded]=useState<string[]>([])
+  const [selected,setSelected]=useState('')
+  const [mobile,setMobile]=useState(matchMedia('(max-width: 680px)').matches)
+  const write=useRef(false)
+  const retry=useRef(new Map<string,{id:string;line:string}[]>())
+  useEffect(()=>{
+    const media=matchMedia('(max-width: 680px)')
+    const changed=()=>setMobile(media.matches)
+    media.addEventListener('change',changed)
+    return ()=>media.removeEventListener('change',changed)
+  },[])
+  useEffect(()=>{
+    try{localStorage.setItem(key,JSON.stringify(pads))}catch{/* Task writes are independent of layout persistence. */}
+  },[key,pads])
+  const tasks=Object.fromEntries(register.tasks.map(row=>[row.id,{
+    id:row.id,text:row.description,owner:row.owner?.toLowerCase()===register.email?'Me':row.owner?.toLowerCase()||
+      (row.personnel_id?'person:'+row.personnel_id:'Unallocated'),
+    requester:row.created_by.toLowerCase()===register.email?'Me':row.created_by,department:row.department,
+    workspace:row.project_id||'',due:row.due||'',done:row.status==='Complete',rawStatus:row.status,
+    priority:(['Normal','Low','High','Urgent'] as const).find(value=>value===row.priority)||'Normal',
+    parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[]
+  } satisfies Task]))
+  const directory={people:[{id:'Me',name:'Me'},{id:'Unallocated',name:'Unallocated'},...register.people],
+    workspaces:register.projects,departments:register.departments}
+  const state:State={tasks,directory,pads,scope,filters,focus,folded,events:[],chats:{}}
+  function storeLayout(next:State){setPads(next.pads);setScope(next.scope);setFilters(next.filters);setFocus(next.focus);setFolded(next.folded)}
+  const canonical=register.tasks.find(row=>row.id===selected)
+  async function refreshAfterWrite(){
+    try{await reload();return true}catch{notice('Saved in Supabase. Refresh the task register to see the change.');return false}
+  }
+  async function update(task:Task,values:Partial<Task>){
+    if(write.current){notice('Another change is being saved. Please retry.');return}
+    const row=register.tasks.find(row=>row.id===task.id)
+    if(!row)return
+    if(row.status==='Cancelled'){notice('Cancelled tasks are read-only in the staging desk.');return}
+    write.current=true
+    try{
+      if(values.workspace!==undefined){
+        await attachRegisteredTask(db,row,values.workspace)
+      }else{
+        const owner=values.owner==='Me'?register.email:values.owner==='Unallocated'?null:values.owner
+        if(owner?.startsWith('person:'))throw new Error('Use an active account when assigning a task in the staging desk.')
+        await updateRegisteredTask(db,row,{
+          ...(values.text!==undefined?{description:values.text}:{}),
+          ...(values.done!==undefined?{status:values.done?'Complete':'To do'}:{}),
+          ...(values.due!==undefined?{due:values.due||null}:{}),
+          ...(values.priority!==undefined?{priority:values.priority}:{}),
+          ...(owner!==undefined?{owner,personnel_id:null}:{})
+        })
+      }
+      if(await refreshAfterWrite())notice('Task saved.')
+    }catch(error){notice(error instanceof Error?error.message:'Could not save the task.')}
+    finally{write.current=false}
+  }
+  async function capture(pad:Pad,lines:string[],parent?:string){
+    const text=lines.map(line=>line.trim()).filter(Boolean)
+    if(!text.length)return {remainder:''}
+    if(write.current){notice('Another change is being saved. Please retry.');return {remainder:text.join('\n')}}
+    const department=tasks[parent||'']?.department||pad.filter.department||
+      (register.departments.includes('General')?'General':register.departments[0])
+    if(!department){notice('An active department is required.');return {remainder:text.join('\n')}}
+    const batch=pad.id+':'+(parent||'')
+    const previous=retry.current.get(batch)||[]
+    const failed:{id:string;line:string}[]=[]
+    const saved:string[]=[]
+    let reason=''
+    write.current=true
+    try{
+      for(const [index,line] of text.entries()){
+        const token=previous[index]?.line===line?previous[index].id:id()
+        try{
+          await captureRegisteredTask(db,{id:token,description:line,owner:register.email,department,
+            parent,project:pad.mode==='automatic'&&pad.filter.workspace!=='standalone'?pad.filter.workspace:null})
+          saved.push(token)
+        }catch(error){reason=error instanceof Error?error.message:'Capture failed.';failed.push({id:token,line})}
+      }
+      retry.current.set(batch,failed)
+      if(saved.length&&pad.mode==='manual'){
+        setPads(current=>current.map(item=>item.id===pad.id?{...item,references:[...new Set([...item.references,...saved])]}:item))
+      }
+      const refreshed=saved.length?await refreshAfterWrite():true
+      if(refreshed)notice(saved.length+' saved.'+(failed.length?' '+failed.length+' remaining. '+reason:''))
+      return {remainder:failed.map(entry=>entry.line).join('\n')}
+    }finally{write.current=false}
+  }
+  return <>
+    <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{storeLayout(next);notice(text)}}
+      capture={capture} message={notice} actions={{
+        update,open:setSelected,nest:()=>notice('Changing the parent of an existing task is not enabled in this staging desk. Add a child to create a new linked action.'),
+        arrange:(task,source,target,mode)=>{
+          if(target.parent){notice('Changing the parent of an existing task is not enabled in this staging desk.');return}
+          const result=arrange(state,task,source,target,mode);storeLayout(result.state);notice(result.message)
+        },
+        remove:(task,pad)=>setPads(current=>current.map(item=>item.id===pad?{...item,references:item.references.filter(ref=>ref!==task)}:item)),
+        fold:(task,pad)=>{const fold=pad+':'+task;setFolded(current=>current.includes(fold)?current.filter(item=>item!==fold):[...current,fold])}
+      }}/>
+    {canonical&&<aside className="drawer" aria-label="Task details">
+      <button type="button" onClick={()=>setSelected('')}>Close task details</button>
+      <h2>{canonical.description}</h2><p>{canonical.projectLabel} · {canonical.ownerLabel}</p>
+      <p>{canonical.status} · {canonical.priority}{canonical.due?' · '+canonical.due:''}</p>
+      <p>Task ID: {canonical.id}</p>
+      <p>Discussion and files are not connected in the staging desk.</p>
+    </aside>}
+  </>
+}
