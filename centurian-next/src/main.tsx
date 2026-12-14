@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { Bell, BookOpen, BriefcaseBusiness, Inbox as InboxIcon, Search, Undo2 } from 'lucide-react'
 import { Avatar } from './Design'
 import { Suspense, lazy, createElement, useEffect, useRef, useState } from 'react'
@@ -106,8 +107,9 @@ function App() {
   </>
 }
 const mode=new URLSearchParams(location.search).get('mode')
+const live=import.meta.env.MODE==='calm-lake'
 const isStaging=mode==='staging'||mode==='desk-staging'
 const Staging=lazy(()=>import('./Staging'))
-createRoot(document.getElementById('root')!).render(isStaging
-  ? <Suspense fallback={<p>Opening staging…</p>}><Staging desk={mode==='desk-staging'}/></Suspense>
+createRoot(document.getElementById('root')!).render(live||isStaging
+  ? <Suspense fallback={<p>Opening Centurian…</p>}><Staging live={live} desk={live||mode==='desk-staging'}/></Suspense>
   : <App/>)

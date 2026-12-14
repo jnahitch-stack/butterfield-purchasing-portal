@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
     "preview": "vite preview",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "build:calm-lake": "tsc --noEmit && vite build --base=./ --mode calm-lake && node scripts/package-calm-lake.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",

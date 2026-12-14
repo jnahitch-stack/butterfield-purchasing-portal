@@ -75,23 +75,34 @@ function RegisterView({register}:{register:Register}) {
   </>
 }
 
-export default function Staging({desk=false}:{desk?:boolean}){
+export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boolean}){
   const [client,setClient]=useState<SupabaseClient>()
   const origin=useRef('')
   const [register,setRegister]=useState<Register>()
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
-  const [setup,setSetup]=useState('Checking staging configuration…')
+  const [setup,setSetup]=useState('Connecting to Centurian…')
+  const [invite,setInvite]=useState(()=>live?new URLSearchParams(location.hash.slice(1)).get('invite'):null)
   const operation=useRef(0)
   useEffect(()=>{
     let active=true
-    createStagingClient().then(result=>{if(active){origin.current=result.origin;setClient(result.db);setSetup('')}}).catch(error=>{
+    createStagingClient(live).then(async result=>{
+      if(live&&!invite&&(await result.db.auth.getSession()).data.session){
+        try{
+          const current=await readRegister(result.db,true)
+          if(active)setRegister(current)
+        }catch(error){
+          if(active)setNotice(error instanceof Error?error.message:'Could not restore your session.')
+        }
+      }
+      if(active){origin.current=result.origin;setClient(result.db);setSetup('')}
+    }).catch(error=>{
       if(active)setSetup(error instanceof Error?error.message:'Staging configuration is unavailable.')
     })
     return ()=>{active=false}
   },[])
   async function load(db:SupabaseClient,request:number){
-    const result=await readRegister(db)
+    const result=await readRegister(db,live)
     if(operation.current===request)setRegister(result)
   }
   async function signIn(event:FormEvent<HTMLFormElement>){
@@ -104,11 +115,31 @@ export default function Staging({desk=false}:{desk?:boolean}){
     try{
       const response=await client.auth.signInWithPassword({email:String(data.get('email')),password:String(data.get('password'))})
       form.reset()
-      if(response.error)throw new Error('Staging sign-in failed. Check the staging account.')
+      if(response.error)throw new Error(live?'Sign-in failed. Check your email and password.':'Staging sign-in failed. Check the staging account.')
       await load(client,request)
     }catch(error){
       await client.auth.signOut({scope:'local'}).catch(()=>{})
       setNotice(error instanceof Error?error.message:'Staging sign-in failed.')
+    }finally{setBusy(false)}
+  }
+  async function activate(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(!client||!invite||busy)return
+    const data=new FormData(event.currentTarget)
+    const password=String(data.get('password'))
+    if(password!==data.get('confirm')){setNotice('Passwords must match.');return}
+    setBusy(true);setNotice('')
+    try{
+      const verified=await client.auth.verifyOtp({token_hash:invite,type:'invite'})
+      if(verified.error||!verified.data.user)throw new Error('The invitation is invalid or has expired.')
+      const updated=await client.auth.updateUser({password})
+      if(updated.error)throw new Error('Could not set the account password.')
+      history.replaceState(null,'',location.pathname+location.search)
+      setInvite(null)
+      await load(client,++operation.current)
+    }catch(error){
+      await client.auth.signOut({scope:'local'}).catch(()=>{})
+      setNotice(error instanceof Error?error.message:'Account activation failed.')
     }finally{setBusy(false)}
   }
   async function refresh(){
@@ -116,7 +147,7 @@ export default function Staging({desk=false}:{desk?:boolean}){
     const request=++operation.current
     setBusy(true);setNotice('')
     try{await load(client,request)}
-    catch(error){setRegister(undefined);await client.auth.signOut({scope:'local'}).catch(()=>{});setNotice(error instanceof Error?error.message:'Staging refresh failed.')}
+    catch(error){setRegister(undefined);await client.auth.signOut({scope:'local'}).catch(()=>{});setNotice(error instanceof Error?error.message:'Could not refresh tasks.')}
     finally{setBusy(false)}
   }
   async function logout(){
@@ -124,18 +155,23 @@ export default function Staging({desk=false}:{desk?:boolean}){
     if(client)await client.auth.signOut({scope:'local'}).catch(()=>{})
   }
   return <>
-    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{desk?'Connected staging desk':'Read-only staging'}</strong></header>
+    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{live?'Work Management':desk?'Connected staging desk':'Read-only staging'}</strong></header>
     <main className={desk&&register?'connected-main':'staging-main'}>
-      <h1>Staging task notebook</h1>
+      <h1>{live?'Task notebook':'Staging task notebook'}</h1>
       {setup?<p role="status">{setup}</p>:register?<>
         <div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button></div>
         {desk&&client?<ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
           reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}/>:<RegisterView register={register}/>}
-      </>:<form className="staging-login" onSubmit={signIn}>
-        <p>Use an account from the isolated staging project.</p>
+      </>:invite?<form className="staging-login" onSubmit={activate}>
+        <h2>Activate your account</h2>
+        <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} required/></label>
+        <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" minLength={12} required/></label>
+        <button type="submit" className="primary" disabled={busy}>Activate account</button>
+      </form>:<form className="staging-login" onSubmit={signIn}>
+        <p>{live?'Sign in with your existing Centurian account.':'Use an account from the isolated staging project.'}</p>
         <label>Email<input name="email" type="email" autoComplete="username" required/></label>
         <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
-        <button type="submit" className="primary" disabled={busy}>{busy?'Signing in…':'Sign in to staging'}</button>
+        <button type="submit" className="primary" disabled={busy}>{busy?'Signing in…':live?'Sign in':'Sign in to staging'}</button>
       </form>}
       {notice&&<p role="alert">{notice}</p>}
     </main>

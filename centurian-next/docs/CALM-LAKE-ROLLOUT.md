@@ -1,6 +1,10 @@
-# Centurian Next · Calm Lake integration checkpoint
+# Centurian Next · Calm Lake rollout
 
-This branch adds an authenticated, **read-only staging** adapter to the CN-02 app. It does not replace Classic or change the build currently connected to Calm Lake. The worker config still publishes the Classic `centurian/` asset directory. Until the signed-in service and cutover checks below are complete, do not publish Centurian Next as the primary Calm Lake app.
+The production build is generated with `npm --prefix centurian-next run build:calm-lake`. It packages the authenticated Next desk and existing public Supabase connection configuration into `centurian-live/`, the asset directory for the existing Calm Lake Worker. Its root always opens the connected desk, including when a preview query parameter is supplied. The build reuses the existing database and does not apply migrations. Use the previous Cloudflare deployment to roll back the application. Programme management, formal approval screens and access to archived tasks remain outside this release.
+
+## Historical staging checkpoint
+
+The original staging adapter added an authenticated, **read-only staging** adapter to the CN-02 app. It does not replace Classic or change the build currently connected to Calm Lake. The worker config still publishes the Classic `centurian/` asset directory. This section records the behaviour of the original staging build.
 
 ## What the staging adapter reads
 

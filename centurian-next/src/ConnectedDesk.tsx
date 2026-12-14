@@ -39,16 +39,19 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
   useEffect(()=>{
     try{localStorage.setItem(key,JSON.stringify(pads))}catch{/* Task writes are independent of layout persistence. */}
   },[key,pads])
+  const legacyWorkspaces=new Map(register.tasks.filter(row=>!row.project_id&&row.project.trim())
+    .map(row=>['legacy:'+row.project,{id:'legacy:'+row.project,name:row.projectLabel,detail:'Existing job'}]))
+  const projectForCapture=(workspace:string)=>register.projects.some(project=>project.id===workspace)?workspace:null
   const tasks=Object.fromEntries(register.tasks.map(row=>[row.id,{
     id:row.id,text:row.description,owner:row.owner?.toLowerCase()===register.email?'Me':row.owner?.toLowerCase()||
       (row.personnel_id?'person:'+row.personnel_id:'Unallocated'),
     requester:row.created_by.toLowerCase()===register.email?'Me':row.created_by,department:row.department,
-    workspace:row.project_id||'',due:row.due||'',done:row.status==='Complete',rawStatus:row.status,
+    workspace:row.project_id||(row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',rawStatus:row.status,
     priority:(['Normal','Low','High','Urgent'] as const).find(value=>value===row.priority)||'Normal',
     parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[]
   } satisfies Task]))
   const directory={people:[{id:'Me',name:'Me'},{id:'Unallocated',name:'Unallocated'},...register.people],
-    workspaces:register.projects,departments:register.departments}
+    workspaces:[...register.projects,...legacyWorkspaces.values()],departments:register.departments}
   const state:State={tasks,directory,pads,scope,filters,focus,folded,events:[],chats:{}}
   function storeLayout(next:State){setPads(next.pads);setScope(next.scope);setFilters(next.filters);setFocus(next.focus);setFolded(next.folded)}
   const canonical=register.tasks.find(row=>row.id===selected)
@@ -59,10 +62,11 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
     if(write.current){notice('Another change is being saved. Please retry.');return}
     const row=register.tasks.find(row=>row.id===task.id)
     if(!row)return
-    if(row.status==='Cancelled'){notice('Cancelled tasks are read-only in the staging desk.');return}
+    if(row.status==='Cancelled'){notice('Cancelled tasks are read-only.');return}
     write.current=true
     try{
       if(values.workspace!==undefined){
+        if(!projectForCapture(values.workspace))throw new Error('Choose a linked project to allocate this task.')
         await attachRegisteredTask(db,row,values.workspace)
       }else{
         const owner=values.owner==='Me'?register.email:values.owner==='Unallocated'?null:values.owner
@@ -97,7 +101,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
         const token=previous[index]?.line===line?previous[index].id:id()
         try{
           await captureRegisteredTask(db,{id:token,description:line,owner:register.email,department,
-            parent,project:pad.mode==='automatic'&&pad.filter.workspace!=='standalone'?pad.filter.workspace:null})
+            parent,project:pad.mode==='automatic'?projectForCapture(pad.filter.workspace):null})
           saved.push(token)
         }catch(error){reason=error instanceof Error?error.message:'Capture failed.';failed.push({id:token,line})}
       }
@@ -115,9 +119,9 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
     <details><summary>Inbox</summary><ConnectedInbox db={db} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))} openTask={setSelected}/></details>
     <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{storeLayout(next);notice(text)}}
       capture={capture} message={notice} actions={{
-        update,open:setSelected,nest:()=>notice('Changing the parent of an existing task is not enabled in this staging desk. Add a child to create a new linked action.'),
+        update,open:setSelected,nest:()=>notice('Changing the parent of an existing task is not enabled. Add a child to create a new linked action.'),
         arrange:(task,source,target,mode)=>{
-          if(target.parent){notice('Changing the parent of an existing task is not enabled in this staging desk.');return}
+          if(target.parent){notice('Changing the parent of an existing task is not enabled.');return}
           const result=arrange(state,task,source,target,mode);storeLayout(result.state);notice(result.message)
         },
         remove:(task,pad)=>setPads(current=>current.map(item=>item.id===pad?{...item,references:item.references.filter(ref=>ref!==task)}:item)),

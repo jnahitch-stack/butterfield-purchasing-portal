@@ -32,14 +32,20 @@ export function stagingConfig(raw: unknown): StagingConfig {
   return {url:url.origin,publishableKey:raw.publishableKey}
 }
 
-export async function createStagingClient(): Promise<{db:SupabaseClient;origin:string}> {
-  const response = await fetch(new URL('./staging-config.json', document.baseURI), {cache:'no-store',redirect:'error'})
+export async function createStagingClient(live=false): Promise<{db:SupabaseClient;origin:string}> {
+  const response = await fetch(new URL(live?'./beta-config.json':'./staging-config.json', document.baseURI), {cache:'no-store',redirect:'error'})
   if (!response.ok||!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Staging configuration is unavailable.')
+    throw new Error('Centurian database configuration is unavailable.')
   }
-  const config=stagingConfig(await response.json())
+  const raw=await response.json()
+  const config=live?{
+    url:'https://'+liveRef+'.supabase.co',publishableKey:raw?.publishableKey
+  }:stagingConfig(raw)
+  if(live&&(raw?.url!==config.url||typeof config.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey))){
+    throw new Error('The Calm Lake database configuration is invalid.')
+  }
   const db=createClient(config.url,config.publishableKey,{
-    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+    auth:{persistSession:live,autoRefreshToken:live,detectSessionInUrl:false},
     global:{fetch:(input,init)=>fetch(input,{...init,redirect:'error'})}
   })
   return {db,origin:config.url}
@@ -56,12 +62,12 @@ async function readAll<T>(query: (from:number,to:number)=>PromiseLike<{data:unkn
   }
 }
 
-export async function readRegister(db: SupabaseClient): Promise<Register> {
+export async function readRegister(db: SupabaseClient,live=false): Promise<Register> {
   const {data,error}=await db.auth.getUser()
   const email=data?.user?.email?.toLowerCase()
-  if(error||!email)throw new Error('Sign in to the staging project to continue.')
+  if(error||!email)throw new Error(live?'Sign in to Centurian to continue.':'Sign in to the staging project to continue.')
   const access=await db.rpc('company_user',{}, {get:true})
-  if(access.error||access.data!==true)throw new Error('This account is not active in Centurian staging.')
+  if(access.error||access.data!==true)throw new Error(live?'This account is not active in Centurian.':'This account is not active in Centurian staging.')
   const [tasks,projects,people,departments]=await Promise.all([
     readAll<TaskRow>((from,to)=>db.from('tasks').select(
       'id,parent_id,owner,created_by,personnel_id,description,project,project_id,department,status,priority,due,updated_at,activity_id,follows_programme,request_type'
