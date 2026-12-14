@@ -560,34 +560,37 @@ function notebookAddReference(book,tasks){
   query.oninput=list;list();query.focus();
 }
 
-function notebookPanel(book,index,tasks){
+function notebookPanel(book,index,tasks,{builtIn=false}={}){
   const panel=makeEl('section',undefined,'nb01-panel');
   panel.style.setProperty('--notebook-width',book.width+'px');
   const heading=makeEl('div',undefined,'quickadd nb01-heading');
   heading.append(makeEl('h3',book.name));
-  const change=(event,data)=>notebookWrite(event.currentTarget,
-    ()=>db.from('nb01_notebooks').update(data).eq('id',book.id).select('id').single());
-  heading.append(actionButton(book.collapsed?'Expand':'Collapse',event=>change(event,{collapsed:!book.collapsed})),
-    actionButton(notebookFocus===book.id?'Show all':'Focus',event=>notebookWrite(event.currentTarget,()=>
-      db.from('nb01_pilot').update({focused_notebook:notebookFocus===book.id?null:book.id})
-        .eq('user_id',notebookUserId).select('user_id').single())));
-  const settings=makeEl('details');settings.append(makeEl('summary','Notebook options'));
-  settings.append(actionButton('Settings',()=>notebookEditor(book,tasks)));
-  for(const [offset,label] of [[-1,'Move left'],[1,'Move right']]){
-    const other=notebooks[index+offset];
-    if(other)settings.append(actionButton(label,event=>notebookWrite(event.currentTarget,
-      ()=>db.rpc('nb01_swap_order',{p_book:null,p_first:book.id,p_second:other.id}))));
-  }
-  const width=notebookSelect(settings,'Width',[['320','Narrow'],['390','Standard'],['570','Wide']],String(book.width),
-    value=>change({currentTarget:width},{width:Number(value)}));
-  settings.append(actionButton('Remove notebook',()=>{
-    show('<header><h3>Remove notebook?</h3><button id="close" class="secondary">Cancel</button></header><p>The tasks stay in Centurian.</p>');
-    $('editor').append(actionButton('Remove notebook',event=>{
-      notebookFocus='';
-      notebookWrite(event.currentTarget,()=>db.from('nb01_notebooks').delete().eq('id',book.id).select('id').single(),{close:true});
+  if(!builtIn){
+    const change=(event,data)=>notebookWrite(event.currentTarget,
+      ()=>db.from('nb01_notebooks').update(data).eq('id',book.id).select('id').single());
+    heading.append(actionButton(book.collapsed?'Expand':'Collapse',event=>change(event,{collapsed:!book.collapsed})),
+      actionButton(notebookFocus===book.id?'Show all':'Focus',event=>notebookWrite(event.currentTarget,()=>
+        db.from('nb01_pilot').update({focused_notebook:notebookFocus===book.id?null:book.id})
+          .eq('user_id',notebookUserId).select('user_id').single())));
+    const settings=makeEl('details');settings.append(makeEl('summary','Notebook options'));
+    settings.append(actionButton('Settings',()=>notebookEditor(book,tasks)));
+    for(const [offset,label] of [[-1,'Move left'],[1,'Move right']]){
+      const other=notebooks[index+offset];
+      if(other)settings.append(actionButton(label,event=>notebookWrite(event.currentTarget,
+        ()=>db.rpc('nb01_swap_order',{p_book:null,p_first:book.id,p_second:other.id}))));
+    }
+    const width=notebookSelect(settings,'Width',[['320','Narrow'],['390','Standard'],['570','Wide']],String(book.width),
+      value=>change({currentTarget:width},{width:Number(value)}));
+    settings.append(actionButton('Remove notebook',()=>{
+      show('<header><h3>Remove notebook?</h3><button id="close" class="secondary">Cancel</button></header><p>The tasks stay in Centurian.</p>');
+      $('editor').append(actionButton('Remove notebook',event=>{
+        notebookFocus='';
+        notebookWrite(event.currentTarget,()=>db.from('nb01_notebooks').delete().eq('id',book.id).select('id').single(),{close:true});
+      }));
     }));
-  }));
-  heading.append(settings);panel.append(heading);
+    heading.append(settings);
+  }
+  panel.append(heading);
   if(book.collapsed)return panel;
   const body=makeEl('div',undefined,'nb01-body');panel.append(body);
   const byId=new Map(tasks.map(task=>[task.id,task]));
@@ -679,13 +682,11 @@ function renderNotebookCanvas(){
     actionButton('New notebook',()=>notebookEditor(null,tasks),'primary'),
     actionButton('Use classic My Work',()=>{notebookLegacy=true;render();}));
   root.append(tools);
-  if(!notebooks.length){
-    mountCapture(root,{key:'personal'});
-    root.append(makeEl('p','Create a notebook to organise the tasks you can already see.','muted'));
-    return;
-  }
   if(notebookFocus&&!notebooks.some(book=>book.id===notebookFocus))notebookFocus='';
   const canvas=makeEl('div',undefined,'nb01-canvas');
+  // This notebook is a view of the register. It needs no saved notebook or task references.
+  if(!notebookFocus)canvas.append(notebookPanel(
+    {id:'my-notebook',name:'My Notebook',mode:'automatic',width:390},-1,tasks,{builtIn:true}));
   notebooks.forEach((book,index)=>{if(!notebookFocus||notebookFocus===book.id)canvas.append(notebookPanel(book,index,tasks));});
   root.append(canvas);
 }
