@@ -43,7 +43,30 @@ main{margin-left:165px;background:#f6f5f3}h2{font-size:25px}h3{font-size:17px}
 .beta-expanded h3,.beta-expanded h4{margin:8px 0}
 @media(max-width:720px){aside{width:100%;position:static;height:auto}main{margin-left:0}.beta-home{grid-template-columns:1fr}.beta-expanded{max-width:calc(100vw - 45px)}}
  .task-group td{background:#edf2f7;border-bottom:1px solid #d5e1ee}.task-group button{font-weight:700}.task-group small{font-weight:normal}
-</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Centurian · Pre-construction beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
+
+[hidden]{display:none!important}
+#nav summary,.quick-task summary,.capture-options summary{cursor:pointer}
+.quick-capture{margin:0 0 1rem}
+.capture-form{display:flex;align-items:flex-start;gap:.6rem}
+.capture-form textarea{flex:1;min-width:0;min-height:2.6rem;resize:vertical}
+.capture-form button{flex:none}
+.capture-options{margin-top:.35rem}.capture-status:empty{display:none}
+.quick-task{padding:.55rem 0;border-bottom:1px solid #dbe3ed}
+.quick-task-line{display:flex;gap:.65rem;align-items:flex-start}
+.quick-task-line>input{flex:none;width:1.3rem;height:1.3rem;margin:.12rem 0 0}
+.quick-task-details{min-width:0;flex:1}.quick-task-details summary{overflow-wrap:anywhere}
+.quick-task-details .quick-task{margin-left:.5rem}
+.workspace-choice{display:flex;gap:.25rem}.workspace-choice .space-entry{flex:1;min-width:0}
+.quick-task label,.capture-options label{display:grid;gap:.2rem}
+@media(max-width:620px){
+  .capture-form button{white-space:normal}
+  .quick-task-details .quick-task{margin-left:0}
+  #nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem;margin-top:.5rem}
+  #nav>hr{display:none}
+  #nav>details{grid-column:1/-1}
+  #nav>details:not([open]){grid-column:auto;align-self:center}
+}
+</style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Centurian · Rev 3.9.13 · Pre-construction beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
 <script type="module">
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm";
 'use strict';
@@ -57,13 +80,16 @@ if (!betaConfig.url || !betaConfig.publishableKey || (/qojzhtkqigygwqzatkqc/i.te
 }
 const db=createClient(betaConfig.url,betaConfig.publishableKey);
 let depts=['Estimating','Procurement','Projects','General'], types=['Task','Tender','RFQ','RFP'], catalogues={}; const states=['To do','In progress','Waiting','Complete','Cancelled'], domain=/^[^@\s]+@butterfieldsigns\.co\.uk$/i;
-let actor='',admin=false,view='Work Management',scope='all',rows=[],routes=[],notifications=[],members=[],me=null,filters={department:'',owner:'',status:'Open',q:'',kind:'',priority:'',from:'',to:''},editing=null,busy=false,myRequests=false;
-const navs=['Projects','Work Management','Project Spaces','Reviews','Private Tasks','Settings','Users & Permissions','Archive'];
+let actor='',admin=false,view='My Work',scope='all',rows=[],routes=[],notifications=[],members=[],me=null,filters={department:'',owner:'',status:'Open',q:'',kind:'',priority:'',from:'',to:''},editing=null,busy=false,myRequests=false;
+const primaryNav=[['My Work','My Work'],['Work Management','Team'],['Project Spaces','Workspaces'],['Inbox','Inbox']];
+const secondaryNav=[['Projects','Project tracker'],['RFQ Register','RFQ Register'],['RFP Register','RFP Register'],
+  ['Reviews','Reviews'],['Private Tasks','Private Tasks'],['Settings','Settings'],['Users & Permissions','Users & Permissions'],['Archive','Archive']];
+let moreOpen=false;
 let sortKey='',sortDirection=1;let personnel=[];let layout='calendar',month=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date()).slice(0,7),expanded=new Set();
 const ordinaryChildren=t=>rows.filter(x=>x.parent_id===t.id&&!x.archived_at&&!['Review','Escalation'].includes(x.request_type));
 const isMaster=t=>String(t.notes||'').startsWith('Master task consolidation 2026-12-07:')||ordinaryChildren(t).length>0;
 function displayStatus(t,seen=new Set()){if(!isMaster(t)||seen.has(t.id))return t.status;let children=ordinaryChildren(t);if(!children.length)return t.status;let next=new Set(seen).add(t.id),ss=children.map(x=>displayStatus(x,next));if(ss.every(x=>x==='Complete'))return 'Complete';if(ss.every(x=>x==='Cancelled'))return 'Cancelled';if(ss.every(x=>['Complete','Cancelled'].includes(x)))return 'Complete';if(ss.some(x=>x==='In progress'||x==='Complete'))return 'In progress';if(ss.some(x=>x==='Waiting'))return 'Waiting';return 'To do'}
-const openTask=t=>!t.archived_at&&!['Complete','Cancelled'].includes(displayStatus(t)), permit=k=>admin||!!me?.[k], deptEdit=t=>admin||!!me?.edit_departments?.includes(t.department), can=t=>!t.archived_at&&(admin||(!t.private&&(deptEdit(t)||(t.owner===actor&&permit('can_edit_own'))))), canCell=(t,k)=>can(t)&&(admin||(k==='owner'?permit('can_allocate')&&deptEdit(t):k==='status'?true:['request_type','startDate'].includes(k)?false:deptEdit(t)));
+const openTask=t=>!t.archived_at&&!['Complete','Cancelled'].includes(displayStatus(t)), permit=k=>admin||!!me?.[k], deptEdit=t=>admin||!!me?.edit_departments?.includes(t.department), can=t=>!t.archived_at&&(admin||(!t.private&&(deptEdit(t)||(t.owner===actor&&permit('can_edit_own'))))), canCell=(t,k)=>can(t)&&!(k==='due'&&t.activity_id&&t.follows_programme)&&(admin||(k==='owner'?permit('can_allocate')&&deptEdit(t):k==='status'?true:['request_type','startDate'].includes(k)?false:deptEdit(t)));
 const opts=(arr,v)=>arr.map(x=>'<option '+(x===v?'selected ':'')+'value="'+esc(x)+'">'+esc(x||'Unallocated')+'</option>').join('');
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
 const overdue=t=>openTask(t)&&t.due&&t.due<today();
@@ -79,23 +105,373 @@ async function readPages(buildQuery) {
     if (page.length < size) return result;
   }
 }
-function render(){ $('title').textContent=view;$('nav').innerHTML=navs.filter(n=>admin||(!['Private Tasks','Settings','Reviews','Users & Permissions','Archive'].includes(n)&&(n!=='RFQ Register'||permit('can_rfq'))&&(n!=='RFP Register'||permit('can_rfp'))&&(n!=='My Requests'||permit('can_view_own')))).map(n=>'<button data-nav="'+n+'" class="'+(n===view?'active':'')+'">'+n+'</button>').join('')+'<hr><button id="logout">Sign out</button>';$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('nav').querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;render()});$('new').hidden=!permit('can_submit')||['Archive','Users & Permissions','Settings','Project Spaces','Projects'].includes(view);drawSpaceUnread();let all=rows.filter(t=>!t.private&&!t.archived_at), live=all.filter(t=>!isMaster(t)&&openTask(t));
+const captureDrafts = new Map();
+const quickExpanded = new Set();
+let completedOpen = false;
+let workspaceQuery = '';
+let workspaceDraft = {text:'', id:null};
+let teamView = 'list';
+
+function captureDepartment(parent,team) {
+  const active = catalogues.departments?.filter(d=>d.active).map(d=>d.name) || depts;
+  return parent?.department || [team?filters.department:null,...(me?.edit_departments||[]),
+    ...(me?.view_departments||[]),'General',...active].find(name=>active.includes(name));
+}
+
+function addWorkspaceForm(panel, onCreated, draft = workspaceDraft) {
+  const form = makeEl('form',undefined,'quickadd');
+  form.dataset.quickForm = '';
+  const input = makeEl('input');
+  input.setAttribute('aria-label','Workspace name');
+  input.placeholder='Workspace name';
+  input.required=true;
+  input.maxLength=200;
+  input.value=draft.text;
+  input.oninput=()=>{draft.text=input.value;};
+  const button=makeEl('button','Create workspace','primary');
+  const error=makeEl('p',undefined,'urgent');
+  error.setAttribute('role','status');
+  form.append(input,button,error);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!input.value.trim() || button.disabled)return;
+    button.disabled=input.disabled=true;
+    try {
+      draft.id ||= crypto.randomUUID();
+      const id=check(await db.rpc('create_workspace',{p_id:draft.id,p_name:draft.text}));
+      draft.text='';draft.id=null;
+      onCreated(id);
+      await refresh(true);
+    } catch (e) {error.textContent=e.message;}
+    finally {button.disabled=input.disabled=false;}
+  };
+  panel.append(form);
+}
+
+function mountCapture(panel, {key, parent=null, space=null, team=false}){
+  if(!permit('can_submit'))return;
+  const department=captureDepartment(parent,team);
+  if(!captureDrafts.has(key))captureDrafts.set(key,{text:'',owner:actor,due:'',workspace:space?.id||'',ids:[],options:team});
+  const draft=captureDrafts.get(key);
+  const section=makeEl('section',undefined,'quick-capture');
+  const form=makeEl('form',undefined,'quickadd capture-form');
+  form.dataset.quickForm='';
+  const input=makeEl('textarea');
+  input.rows=Math.min(5,Math.max(1,draft.text.split(/\r?\n/).length));
+  input.value=draft.text;
+  input.placeholder=parent?'Add a subtask…':'Add a task…';
+  input.setAttribute('aria-label',parent?'Subtask text':'Task text');
+  const submit=makeEl('button',parent?'Add subtask':'Add task','primary');
+  const status=makeEl('p',undefined,'capture-status');
+  status.setAttribute('role','status');
+  status.textContent=draft.message||'';
+  const options=makeEl('details',undefined,'capture-options');
+  options.open=draft.options;
+  options.ontoggle=()=>{draft.options=options.open;};
+  options.append(makeEl('summary','Task options'));
+  const fields=makeEl('div',undefined,'quickadd');
+  const owner=makeEl('select');
+  const eligible=admin||permit('can_allocate')&&me?.edit_departments?.includes(department);
+  owner.append(new Option('Me',actor));
+  if(eligible)for(const email of new Set([...personnel.map(p=>p.email),...members.filter(m=>m.active).map(m=>m.email)])){
+    if(email&&email!==actor)owner.append(new Option(personName(email),email));
+  }
+  owner.value=draft.owner;
+  owner.onchange=()=>{draft.owner=owner.value;};
+  if(eligible)appendQuickField(fields,'Assign to',owner);
+  const programmeControlled=parent?.follows_programme&&parent.activity_id;
+  if(!programmeControlled){
+    const date=makeEl('input');date.type='date';date.value=draft.due;
+    date.onchange=()=>{draft.due=date.value;};
+    appendQuickField(fields,'Due date',date);
+  }
+  if(!parent&&!space){
+    const workspace=makeEl('select');
+    workspace.append(new Option('Standalone',''),...betaProjects.map(p=>new Option(projectContext(p),p.id)));
+    workspace.value=draft.workspace;
+    workspace.onchange=()=>{draft.workspace=workspace.value;};
+    appendQuickField(fields,'Workspace',workspace);
+    if(betaSettings?.creation_enabled){
+      const create=makeEl('details');create.append(makeEl('summary','New workspace'));
+      draft.newWorkspace ||= {text:'',id:null};
+      addWorkspaceForm(create,id=>{draft.workspace=id;},draft.newWorkspace);
+      options.append(fields,create);
+    }
+  }
+  if(!fields.parentNode)options.append(fields);
+  form.append(input,submit);
+  section.append(form,options,status);
+  panel.append(section);
+  input.oninput=()=>{draft.text=input.value;draft.message='';status.textContent='';};
+  input.onkeydown=event=>{
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+      event.preventDefault();form.requestSubmit();
+    }
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const lines=input.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    if(!lines.length||submit.disabled)return;
+    const previous=new Map(draft.ids.map(entry=>[entry.index,entry]));
+    const entries=lines.map((line,index)=>{
+      const prior=previous.get(index);
+      return prior?.line===line?prior:{line,index,id:crypto.randomUUID()};
+    });
+    const failed=[],savedIds=[];
+    const sourceView=view;
+    const sourceSpace=selectedSpace;
+    submit.disabled=input.disabled=true;
+    options.inert=true;
+    section.dataset.inlineEdit='';
+    for(const entry of entries){
+      try {
+        check(await db.rpc('capture_task',{p_id:entry.id,p_description:entry.line,p_department:department,
+          p_project:draft.workspace||null,p_parent:parent?.id||null,p_assignee:draft.owner,p_due:programmeControlled?null:draft.due||null}));
+        savedIds.push(entry.id);
+      } catch(e) {failed.push({...entry,index:failed.length,error:e.message});}
+    }
+    draft.ids=failed;
+    draft.text=failed.map(entry=>entry.line).join('\n');
+    draft.message=(entries.length-failed.length)+' added.'+
+      (failed.length?' '+failed.length+' still in the box. '+[...new Set(failed.map(entry=>entry.error))].join(' '):'');
+    input.value=draft.text;
+    input.rows=Math.min(5,Math.max(1,failed.length));
+    status.textContent=draft.message;
+    submit.disabled=input.disabled=false;
+    options.inert=false;
+    if(!savedIds.length){
+      delete section.dataset.inlineEdit;
+      input.focus();
+      resumeRealtimeRefresh();
+      return;
+    }
+    const sameLocation=()=>view===sourceView&&selectedSpace===sourceSpace&&section.isConnected;
+    try {
+      await refreshQuickTaskRows(savedIds);
+      if(sameLocation()&&!$('modal').open){
+        render();
+        if(sourceView!=='Project Spaces'){
+          [...$('content').querySelectorAll('[data-capture-key]')]
+            .find(capture=>capture.dataset.captureKey===key)?.querySelector('textarea')?.focus();
+        }
+      }
+    }catch(e){notice('Tasks saved. Could not refresh the list: '+e.message);}
+    finally {delete section.dataset.inlineEdit;resumeRealtimeRefresh();}
+  };
+  section.dataset.captureKey=key;
+}
+
+function appendQuickField(container,label,input){
+  input.setAttribute('aria-label',label);
+  const field=makeEl('label',label);field.append(input);container.append(field);
+}
+
+async function refreshQuickTaskRows(ids){
+  const updates=[];
+  for(let start=0;start<ids.length;start+=100){
+    updates.push(...check(await db.from('tasks').select('*').in('id',ids.slice(start,start+100))));
+  }
+  const refreshed=new Set(ids);
+  rows=[...updates,...rows.filter(task=>!refreshed.has(task.id))]
+    .sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+}
+
+async function quickTaskChange(task, change, button){
+  button.disabled=true;
+  try{
+    const saved=check(await db.from('tasks').update(change).eq('id',task.id)
+      .eq('updated_at',task.updated_at).select('id').maybeSingle());
+    if(!saved)throw Error('The task changed or is no longer editable.');
+    await refreshQuickTaskRows([task.id]);
+    if(button.isConnected&&!$('modal').open)render();
+  }catch(e){button.disabled=false;notice(e.message+' Refresh and try again if the task has changed.');}
+}
+
+function attachQuickTask(task, panel, preferred=''){
+  const form=makeEl('form',undefined,'quickadd');
+  const select=makeEl('select');
+  select.append(new Option('Choose workspace',''),...betaProjects.map(p=>new Option(projectContext(p),p.id)));
+  select.value=preferred;select.required=true;
+  const submit=makeEl('button','Move to workspace','secondary');
+  const status=makeEl('span');status.setAttribute('role','status');
+  appendQuickField(form,'Workspace',select);
+  form.append(submit,status);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    submit.disabled=true;
+    try {
+      check(await db.rpc('beta_link_legacy_task',{p_task:task.id,p_project:select.value,p_updated:task.updated_at}));
+      if($('modal').open)$('modal').close();
+      await refresh(true);
+    } catch(e){submit.disabled=false;status.textContent=e.message;}
+  };
+  panel.append(form);
+}
+
+function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
+  const row=makeEl('article',undefined,'quick-task');
+  const line=makeEl('div',undefined,'quick-task-line');
+  const checkbox=makeEl('input');
+  checkbox.type='checkbox';
+  checkbox.checked=displayStatus(task)==='Complete';
+  checkbox.disabled=!can(task)||isMaster(task)||task.status==='Cancelled'||(!checkbox.checked&&!permit('can_complete'));
+  checkbox.setAttribute('aria-label',(checkbox.checked?'Reopen ':'Complete ')+task.description);
+  checkbox.onchange=async()=>{
+    await quickTaskChange(task,{status:checkbox.checked?'Complete':'To do'},checkbox);
+    checkbox.checked=task.status==='Complete';
+  };
+  const details=makeEl('details',undefined,'quick-task-details');
+  details.open=quickExpanded.has(task.id);
+  details.ontoggle=()=>{
+    if(details.open){quickExpanded.add(task.id);mountDetails();}
+    else quickExpanded.delete(task.id);
+  };
+  const summary=makeEl('summary',task.description);
+  details.append(summary);
+  function mountDetails(){
+    if(details.children.length>1)return;
+    const meta=[task.project_id?taskProjectName(task):'',task.owner!==actor?taskOwnerName(task):'',task.due,
+      task.follows_programme&&task.activity_id?'Programme deadline':''].filter(Boolean);
+    if(meta.length)details.append(makeEl('p',meta.join(' · '),'muted'));
+    const controls=makeEl('div',undefined,'quickadd');
+    controls.append(actionButton('Task details',()=>edit(task)));
+    if(task.follows_programme&&task.activity_id)controls.append(actionButton('Programme',()=>openProgramme(task.project_id,task.activity_id)));
+    else if(canCell(task,'due')||(can(task)&&task.owner===actor&&task.request_type==='Task'&&!task.activity_id)){
+      const date=makeEl('input');date.type='date';date.value=task.due||'';
+      date.onchange=()=>quickTaskChange(task,{due:date.value||null},date);
+      appendQuickField(controls,'Due date',date);
+    }
+    if(canCell(task,'owner'))controls.append(actionButton('Assign',event=>quickEdit(event.currentTarget,task,'owner')));
+    details.append(controls);
+    if(view!=='Project Spaces'&&!task.project_id&&!task.parent_id&&can(task)&&(admin||task.owner===actor)&&betaProjects.length)attachQuickTask(task,details);
+    if(openTask(task)&&(admin||task.owner===actor)&&permit('can_subtasks')&&
+      (!linkedChildren||task.project_id||view!=='Project Spaces')){
+      mountCapture(details,{key:'child:'+task.id,parent:task});
+    }
+    const children=linkedChildren?linkedChildren.filter(child=>child.parent_id===task.id):
+      ordinaryChildren(task).filter(child=>child.owner===actor&&openTask(child)===openTask(task));
+    const seen=new Set(ancestry).add(task.id);
+    for(const child of children)if(!seen.has(child.id))details.append(quickTaskRow(child,seen,linkedChildren));
+  }
+  if(details.open)mountDetails();
+  line.append(checkbox,details);
+  row.append(line);
+  return row;
+}
+
+function renderMyWork(){
+  const root=$('content');root.replaceChildren();
+  mountCapture(root,{key:'personal'});
+  const personal=rows.filter(t=>t.owner===actor&&!t.archived_at&&!t.private);
+  const present=new Map(personal.map(t=>[t.id,t]));
+  const roots=personal.filter(t=>!present.has(t.parent_id)||openTask(t)!==openTask(present.get(t.parent_id)));
+  const date=t=>t.due||'';
+  const groups=[
+    ['Overdue',roots.filter(t=>openTask(t)&&date(t)&&date(t)<today())],
+    ['Today',roots.filter(t=>openTask(t)&&date(t)===today())],
+    ['Upcoming',roots.filter(t=>openTask(t)&&date(t)>today())],
+    ['Undated',roots.filter(t=>openTask(t)&&!date(t))]
+  ];
+  for(const [label,tasks] of groups){
+    if(!tasks.length)continue;
+    const section=makeEl('section');section.append(makeEl('h3',label));
+    for(const task of tasks.sort((a,b)=>date(a).localeCompare(date(b))))section.append(quickTaskRow(task));
+    root.append(section);
+  }
+  if(!groups.some(([,tasks])=>tasks.length))root.append(makeEl('p','No open tasks assigned to you.','muted'));
+  const completed=roots.filter(t=>!openTask(t));
+  if(completed.length){
+    const details=makeEl('details');
+    details.open=completedOpen;
+    details.ontoggle=()=>{completedOpen=details.open;};
+    details.append(makeEl('summary','Completed and cancelled ('+completed.length+')'));
+    for(const task of completed)details.append(quickTaskRow(task));
+    root.append(details);
+  }
+}
+
+function renderTeamBar(root){
+  mountCapture(root,{key:'team',team:true});
+  const modes=makeEl('div',undefined,'viewbar');
+  for(const [mode,label] of [['list','List'],['calendar','Calendar'],['table','Table']]){
+    const button=actionButton(label,()=>{teamView=mode;if(mode!=='list')layout=mode;render();},'secondary'+(teamView===mode?' active':''));
+    button.setAttribute('aria-pressed',String(teamView===mode));
+    modes.append(button);
+  }
+  root.append(modes);
+}
+
+function renderTeamList(){
+  const root=$('content');root.replaceChildren();renderTeamBar(root);
+  const scopes=makeEl('div',undefined,'viewbar');
+  for(const [key,label] of [['all','All visible tasks'],['unallocated','Unallocated'],['outgoing','Outgoing requests']]){
+    scopes.append(actionButton(label,()=>{scope=key;myRequests=key==='outgoing';render();},'secondary'+(scope===key?' active':'')));
+  }
+  root.append(scopes);
+  const tasks=rows.filter(t=>!t.archived_at&&!t.private&&
+    (scope==='outgoing'?t.created_by===actor&&t.owner!==actor:
+      openTask(t)&&(scope!=='unallocated'||!ownerKey(t))));
+  const ids=new Set(tasks.map(t=>t.id));
+  for(const task of tasks)if(!ids.has(task.parent_id))root.append(quickTaskRow(task,new Set(),tasks));
+  if(!tasks.length)root.append(makeEl('p','No matching tasks.','muted'));
+}
+
+function drawInboxChats(){
+  const target=$('unreadProjects');
+  if(!target)return;
+  target.replaceChildren();
+  if(!unreadSpaces.size)return;
+  target.append(makeEl('h4','Unread messages'));
+  for(const id of unreadSpaces)target.append(actionButton(
+    projectContext(betaProjects.find(p=>p.id===id))||'Workspace conversation',()=>{
+      if($('modal').open)$('modal').close();
+      view='Project Spaces';selectedSpace=id;spaceTab='chat';render();
+    }));
+}
+
+function renderInbox(){
+  const root=$('content');root.replaceChildren();
+  mountNotifications(root,false);
+  root.append(makeEl('h3','Requests'));
+  const requests=rows.filter(t=>!t.archived_at&&!t.private&&['Review','Escalation','RFQ','RFP'].includes(t.request_type)&&
+    (t.owner===actor||t.created_by===actor));
+  for(const task of requests)root.append(actionButton(task.description,()=>edit(task)));
+  if(!requests.length)root.append(makeEl('p','No requests.','muted'));
+}
+function render(){
+const title=[...primaryNav,...secondaryNav].find(([key])=>key===view)?.[1]||view;
+const button=([key,label])=>'<button data-nav="'+key+'" class="'+(key===view?'active':'')+'"'+(key===view?' aria-current="page"':'')+'>'+label+'</button>';
+const secondary=secondaryNav.filter(([key])=>key==='Projects'||admin||(key==='RFQ Register'&&permit('can_rfq'))||(key==='RFP Register'&&permit('can_rfp')));
+$('title').textContent=title;
+$('nav').innerHTML=primaryNav.map(button).join('')+'<hr><details id="moreNav" '+(moreOpen?'open':'')+'><summary>More</summary>'+
+  secondary.map(button).join('')+'</details><button id="logout">Sign out</button>';
+$('moreNav').ontoggle=()=>{moreOpen=$('moreNav').open;};
+$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('nav').querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{view=b.dataset.nav;render()});
+$('new').hidden=!permit('can_submit')||['Inbox','Archive','Users & Permissions','Settings','Project Spaces','Projects'].includes(view);
+$('new').textContent=view==='My Work'?'+ Task form':'+ New task';
+$('metrics').hidden=view!=='Work Management'||teamView==='list';
+drawSpaceUnread();
+if(view==='My Work'){renderMyWork();return}
+if(view==='Inbox'){renderInbox();return}
+if(view==='Work Management'&&teamView==='list'){renderTeamList();return}
+let all=rows.filter(t=>!t.private&&!t.archived_at), live=all.filter(t=>!isMaster(t)&&openTask(t));
 $('metrics').innerHTML=[['Open tasks',live.length],['Unallocated',live.filter(t=>!ownerKey(t)).length],['Overdue',live.filter(overdue).length],['Stagnant',live.filter(stagnant).length],['Master tasks',all.filter(isMaster).length]].map(([l,n])=>'<div class="metric"><span class="muted">'+l+'</span><strong>'+n+'</strong></div>').join('');
 if(view==='Projects'){renderBetaProjects();return}if(view==='Project Spaces'){renderSpaces();return}if(view==='Users & Permissions'){renderMembers();return}if(view==='Archive'){renderArchive();return}if(view==='Settings'){if(!admin)return;$('content').innerHTML='<h3>Automatic routing</h3><p class="muted">Enter verified employee email addresses. Blank means unallocated. Existing tasks are not reassigned.</p><form id="routing">'+routes.map(r=>'<label>'+esc(r.route)+'</label><input type="email" name="'+esc(r.route)+'" value="'+esc(r.owner||'')+'">').join('')+'<p><button class="primary">Save routing</button></p></form>'; $('routing').onsubmit=async e=>{e.preventDefault();try{const entries=[...new FormData(e.target)];for(let [k,v] of entries)if(v&&!domain.test(v))throw Error('Use a Butterfields email address.');for(let [k,v] of entries)await check(await db.from('task_routing').update({owner:v.trim().toLowerCase()||null}).eq('route',k));await refresh()}catch(e){notice(e.message)}};renderCatalogues();mountDepartmentFunctions();return}
-let list=rows.filter(t=>!t.archived_at&&(view==='Private Tasks'?t.private:!t.private&&(view==='Work Management'?(scope==='mine'?t.owner===actor:scope==='unallocated'?!ownerKey(t):true):view==='My Requests'?t.created_by===actor:view==='RFQ Register'?t.request_type==='RFQ':view==='RFP Register'?t.request_type==='RFP':view==='Reviews'?['Review','Escalation'].includes(t.request_type):true)));let owners=[...new Set(rows.map(ownerKey).filter(Boolean).concat(personnel.map(p=>p.email||'person:'+p.id),routes.map(r=>r.owner).filter(Boolean),members.filter(m=>m.active).map(m=>m.email)))].sort((a,b)=>personName(a).localeCompare(personName(b)));list=list.filter(t=>(!filters.department||(filters.department==='@assigned'?(me?.view_departments||[]).includes(t.department):t.department===filters.department))&&(!myRequests||view!=='Work Management'||(t.created_by===actor&&!isMaster(t)&&!/original responsibility:/i.test(t.notes||'')))&&(!filters.owner||(filters.owner==='@unallocated'?!ownerKey(t):filterOwnerKey(t)===filters.owner||ownerKey(t)===filters.owner))&&(filters.status==='All'||(filters.status==='Open'?openTask(t):displayStatus(t)===filters.status))&&(!filters.kind||t.request_type===filters.kind)&&(!filters.priority||t.priority===filters.priority)&&(!filters.from||(t.due&&t.due>=filters.from))&&(!filters.to||(t.due&&t.due<=filters.to))&&(!filters.q||[t.project,t.description,t.notes].join(' ').toLowerCase().includes(filters.q.toLowerCase())));
+let list=rows.filter(t=>!t.archived_at&&(view==='Private Tasks'?t.private:!t.private&&(view==='Work Management'?(scope==='mine'?t.owner===actor:scope==='unallocated'?!ownerKey(t):true):view==='My Requests'?t.created_by===actor:view==='RFQ Register'?t.request_type==='RFQ':view==='RFP Register'?t.request_type==='RFP':view==='Reviews'?['Review','Escalation'].includes(t.request_type):true)));let owners=[...new Set(rows.map(ownerKey).filter(Boolean).concat(personnel.map(p=>p.email||'person:'+p.id),routes.map(r=>r.owner).filter(Boolean),members.filter(m=>m.active).map(m=>m.email)))].sort((a,b)=>personName(a).localeCompare(personName(b)));list=list.filter(t=>(!filters.department||(filters.department==='@assigned'?(me?.view_departments||[]).includes(t.department):t.department===filters.department))&&(!myRequests||view!=='Work Management'||(t.created_by===actor&&(scope!=='outgoing'||t.owner!==actor)&&!isMaster(t)&&!/original responsibility:/i.test(t.notes||'')))&&(!filters.owner||(filters.owner==='@unallocated'?!ownerKey(t):filterOwnerKey(t)===filters.owner||ownerKey(t)===filters.owner))&&(filters.status==='All'||(filters.status==='Open'?openTask(t):displayStatus(t)===filters.status))&&(!filters.kind||t.request_type===filters.kind)&&(!filters.priority||t.priority===filters.priority)&&(!filters.from||(t.due&&t.due>=filters.from))&&(!filters.to||(t.due&&t.due<=filters.to))&&(!filters.q||[t.project,t.description,t.notes].join(' ').toLowerCase().includes(filters.q.toLowerCase())));
 if(view==='Work Management'&&workProjectFilter)list=list.filter(task=>workProjectFilter==='@unlinked'?!task.project_id:task.project_id===workProjectFilter);
 list.sort((a,b)=>Number(overdue(b))-Number(overdue(a))||(['Low','Normal','High','Urgent'].indexOf(b.priority)-['Low','Normal','High','Urgent'].indexOf(a.priority))||(a.due||'9999').localeCompare(b.due||'9999'));
 if(sortKey){const val=t=>sortKey==='owner'?taskOwnerName(t):sortKey==='status'?states.indexOf(displayStatus(t)):sortKey==='priority'?['Low','Normal','High','Urgent'].indexOf(t.priority):sortKey==='start'?start(t):sortKey==='project'?taskProjectName(t)+' '+t.description:t[sortKey];list.sort((a,b)=>{let x=val(a),y=val(b);return sortDirection*(typeof x==='number'?x-y:String(x??'').localeCompare(String(y??'')))})}const cell=(t,k,v)=>(canCell(t,k)&&k==='status'&&!isMaster(t)?'<select class="status-color '+colorClass(k,v)+'" aria-label="Change task status" data-status-task="'+esc(t.id)+'">'+opts(admin?states:states.filter(x=>x!=='Cancelled'&&(x!=='Complete'||permit('can_complete')||v==='Complete')),v)+'</select>':canCell(t,k)&&!(k==='status'&&isMaster(t))?'<button class="cell '+colorClass(k,v)+'" data-cell="'+esc(k)+'" data-task="'+esc(t.id)+'">'+esc(v)+'</button>':'<span class="'+colorClass(k,v)+'">'+esc(v)+'</span>');
 const progress=t=>{let children=rows.filter(x=>x.parent_id===t.id&&!x.archived_at);if(!children.length)return '';let done=children.filter(x=>displayStatus(x)==='Complete').length;return '<div class="progress"><i style="width:'+Math.round(done/children.length*100)+'%"></i></div><small>'+done+' / '+children.length+' subtasks complete'+(!admin?' (visible)':'')+'</small>'};
 let ordered=[],seen=new Set(),ids=new Set(list.map(t=>t.id));function add(t){if(seen.has(t.id))return;seen.add(t.id);ordered.push(t);if(expanded.has(t.id))list.filter(c=>c.parent_id===t.id).forEach(add)}list.filter(t=>!ids.has(t.parent_id)).forEach(add);
-$('content').innerHTML=(view==='Work Management'?'<div class="scopes">'+[['mine','My tasks'],['all',admin?'All team tasks':'All visible tasks'],['unallocated','Unallocated']].map(([v,l])=>'<button class="secondary '+(scope===v?'active':'')+'" data-scope="'+v+'">'+l+'</button>').join('')+'</div>':'')+'<div class="bar"><input id="q" placeholder="Search tasks" value="'+esc(filters.q)+'"><select id="department"><option value="" '+(!filters.department?'selected':'')+'>All visible departments</option>'+(!admin?'<option value="@assigned" '+(filters.department==='@assigned'?'selected':'')+'>My departments</option>':'')+opts(admin?depts:[...new Set([...(me?.view_departments||[]),...rows.map(t=>t.department)])],filters.department)+'</select><select id="owner"><option value="">All owners</option><option value="@unallocated" '+(filters.owner==='@unallocated'?'selected':'')+'>Unallocated</option>'+owners.map(v=>'<option value="'+esc(v)+'" '+(v===filters.owner?'selected':'')+'>'+esc(personName(v))+'</option>').join('')+'</select><select id="status">'+opts(['Open','All',...states],filters.status)+'</select><button id="refresh" class="secondary">Refresh</button></div><div class="scroll"><table><thead><tr><th>Project / action</th><th>Department</th><th>Owner</th><th>Priority</th><th>Status</th><th>Start</th><th>Due</th><th></th></tr></thead><tbody>'+(view==='Work Management'&&layout==='table'?taskTableItems(list):ordered).map(t=>t.groupId?taskGroupRow(t):'<tr class="'+(t.parent_id?'childrow':'')+'"><td>'+ (list.some(c=>c.parent_id===t.id)?'<button class="togglechild" data-expand="'+esc(t.id)+'" aria-label="Toggle subtasks">'+(expanded.has(t.id)?'▾':'▸')+'</button>':'') +'<button class="cell" data-id="'+esc(t.id)+'"><strong>'+esc(t.parent_id?'↳ ':'')+esc(taskProjectName(t))+(isMaster(t)?' <small class="muted">Master task</small>':'')+'</strong></button><br>'+esc(t.description)+progress(t)+(stagnant(t)?'<br><small class="urgent">No update for 5 working days</small>':'')+'</td><td>'+'<span class="depttask" style="'+deptStyle(t)+'">'+(t.priority==='Urgent'?'🔥 ':t.priority==='High'?'↑ ':'')+esc(t.department)+'</span> '+(canCell(t,'department')?'<button class="cell" data-cell="department" data-task="'+esc(t.id)+'">Edit</button>':'')+'</td><td>'+cell(t,'owner',taskOwnerName(t))+'</td><td>'+cell(t,'priority',t.priority)+'</td><td>'+cell(t,'status',displayStatus(t))+'<br>'+esc(t.request_stage||'')+'</td><td>'+cell(t,'startDate',start(t)||'—')+'</td><td class="'+(overdue(t)?'urgent':'')+'">'+cell(t,'due',t.due||'—')+'</td><td><button class="secondary" data-id="'+esc(t.id)+'">'+(can(t)?'Open':'View')+'</button>'+(can(t)&&openTask(t)&&permit('can_subtasks')&&permit('can_submit')?'<button class="secondary" data-addchild="'+esc(t.id)+'">+ Subtask</button>':'')+projectAllocationButton(t)+'</td></tr>').join('')+'</tbody></table></div>'+(list.length?'':'<p class="muted">No matching tasks.</p>');if(view==='Work Management')enhance(list);$('content').querySelectorAll('[data-project-allocation]').forEach(button=>button.onclick=()=>openProjectAllocation(rows.find(task=>task.id===button.dataset.projectAllocation)));const cols=view==='Work Management'&&layout==='calendar'?[]:['project','department','owner','priority','status','start','due'];$('content').querySelectorAll('thead th').forEach((th,i)=>{let k=cols[i];if(!k)return;let b=document.createElement('button');b.className='cell';b.textContent=th.textContent+(sortKey===k?(sortDirection===1?' ↑':' ↓'):' ↕');b.onclick=()=>{sortDirection=sortKey===k?-sortDirection:1;sortKey=k;render()};th.replaceChildren(b)});['department','owner','status'].forEach(k=>$(k).onchange=e=>{filters[k]=e.target.value;render()});$('q').onchange=e=>{filters.q=e.target.value;render()};$('refresh').onclick=()=>refresh(true);$('content').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>edit(rows.find(t=>t.id===b.dataset.id)));$('content').querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;myRequests=false;filters.owner='';if(scope==='all')filters.department='';render()});$('content').querySelectorAll('[data-status-task]').forEach(el=>el.onchange=async()=>{let t=rows.find(x=>x.id===el.dataset.statusTask);if(!t||!canCell(t,'status')||isMaster(t))return;let v=el.value;el.disabled=true;try{await check(await db.from('tasks').update({status:v}).eq('id',t.id).select('id').single());await refresh();render()}catch(e){render();notice(e.message)}});$('content').querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>quickEdit(b,rows.find(t=>t.id===b.dataset.task),b.dataset.cell))}
+$('content').innerHTML=(view==='Work Management'?'<div class="scopes">'+[['mine','My tasks'],['all',admin?'All team tasks':'All visible tasks'],['unallocated','Unallocated']].map(([v,l])=>'<button class="secondary '+(scope===v?'active':'')+'" data-scope="'+v+'">'+l+'</button>').join('')+'</div>':'')+'<div class="bar"><input id="q" placeholder="Search tasks" value="'+esc(filters.q)+'"><select id="department"><option value="" '+(!filters.department?'selected':'')+'>All visible departments</option>'+(!admin?'<option value="@assigned" '+(filters.department==='@assigned'?'selected':'')+'>My departments</option>':'')+opts(admin?depts:[...new Set([...(me?.view_departments||[]),...rows.map(t=>t.department)])],filters.department)+'</select><select id="owner"><option value="">All owners</option><option value="@unallocated" '+(filters.owner==='@unallocated'?'selected':'')+'>Unallocated</option>'+owners.map(v=>'<option value="'+esc(v)+'" '+(v===filters.owner?'selected':'')+'>'+esc(personName(v))+'</option>').join('')+'</select><select id="status">'+opts(['Open','All',...states],filters.status)+'</select><button id="refresh" class="secondary">Refresh</button></div><div class="scroll"><table><thead><tr><th>Project / action</th><th>Department</th><th>Owner</th><th>Priority</th><th>Status</th><th>Start</th><th>Due</th><th></th></tr></thead><tbody>'+(view==='Work Management'&&layout==='table'?taskTableItems(list):ordered).map(t=>t.groupId?taskGroupRow(t):'<tr class="'+(t.parent_id?'childrow':'')+'"><td>'+ (list.some(c=>c.parent_id===t.id)?'<button class="togglechild" data-expand="'+esc(t.id)+'" aria-label="Toggle subtasks">'+(expanded.has(t.id)?'▾':'▸')+'</button>':'') +'<button class="cell" data-id="'+esc(t.id)+'"><strong>'+esc(t.parent_id?'↳ ':'')+esc(taskProjectName(t))+(isMaster(t)?' <small class="muted">Master task</small>':'')+'</strong></button><br>'+esc(t.description)+progress(t)+(stagnant(t)?'<br><small class="urgent">No update for 5 working days</small>':'')+'</td><td>'+'<span class="depttask" style="'+deptStyle(t)+'">'+(t.priority==='Urgent'?'🔥 ':t.priority==='High'?'↑ ':'')+esc(t.department)+'</span> '+(canCell(t,'department')?'<button class="cell" data-cell="department" data-task="'+esc(t.id)+'">Edit</button>':'')+'</td><td>'+cell(t,'owner',taskOwnerName(t))+'</td><td>'+cell(t,'priority',t.priority)+'</td><td>'+cell(t,'status',displayStatus(t))+'<br>'+esc(t.request_stage||'')+'</td><td>'+cell(t,'startDate',start(t)||'—')+'</td><td class="'+(overdue(t)?'urgent':'')+'">'+cell(t,'due',t.due||'—')+'</td><td><button class="secondary" data-id="'+esc(t.id)+'">'+(can(t)?'Open':'View')+'</button>'+(can(t)&&openTask(t)&&permit('can_subtasks')&&permit('can_submit')?'<button class="secondary" data-addchild="'+esc(t.id)+'">+ Subtask</button>':'')+projectAllocationButton(t)+'</td></tr>').join('')+'</tbody></table></div>'+(list.length?'':'<p class="muted">No matching tasks.</p>');if(view==='Work Management'){enhance(list);const toolbar=makeEl('div');renderTeamBar(toolbar);$('content').prepend(toolbar);}$('content').querySelectorAll('[data-project-allocation]').forEach(button=>button.onclick=()=>openProjectAllocation(rows.find(task=>task.id===button.dataset.projectAllocation)));const cols=view==='Work Management'&&layout==='calendar'?[]:['project','department','owner','priority','status','start','due'];$('content').querySelectorAll('thead th').forEach((th,i)=>{let k=cols[i];if(!k)return;let b=document.createElement('button');b.className='cell';b.textContent=th.textContent+(sortKey===k?(sortDirection===1?' ↑':' ↓'):' ↕');b.onclick=()=>{sortDirection=sortKey===k?-sortDirection:1;sortKey=k;render()};th.replaceChildren(b)});['department','owner','status'].forEach(k=>$(k).onchange=e=>{filters[k]=e.target.value;render()});$('q').onchange=e=>{filters.q=e.target.value;render()};$('refresh').onclick=()=>refresh(true);$('content').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>edit(rows.find(t=>t.id===b.dataset.id)));$('content').querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;myRequests=false;filters.owner='';if(scope==='all')filters.department='';render()});$('content').querySelectorAll('[data-status-task]').forEach(el=>el.onchange=async()=>{let t=rows.find(x=>x.id===el.dataset.statusTask);if(!t||!canCell(t,'status')||isMaster(t))return;let v=el.value;el.disabled=true;try{await check(await db.from('tasks').update({status:v}).eq('id',t.id).select('id').single());await refresh();render()}catch(e){render();notice(e.message)}});$('content').querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>quickEdit(b,rows.find(t=>t.id===b.dataset.task),b.dataset.cell))}
 const legacyNames={'M.BAL':'Matthew Baldry','M.BRI':'Matthew Brierly','P.MC':'Patrick McCreesh','P.M':'Patrick McCreesh','PMC':'Patrick McCreesh','PM':'Patrick McCreesh','JH':'Jonathan Hitch'};
 function personName(email){if(!email)return 'Unallocated';return (email.startsWith('person:')?personnel.find(p=>'person:'+p.id===email)?.display_name:null)||personnel.find(p=>p.email===email)?.display_name||members.find(m=>m.email===email)?.display_name||(email==='jonathanhitch@butterfieldsigns.co.uk'?'Jonathan Hitch':email)}
 function historicalName(t){let code=(t.notes||'').match(/original responsibility:\s*([^\s]+?)(?=\.?(?:\s|$))/i)?.[1]?.replace(/\.$/,'').toUpperCase();return legacyNames[code]||''}
 function ownerKey(t){return t.owner||(t.personnel_id?'person:'+t.personnel_id:'')}function filterOwnerKey(t){return ownerKey(t)||((personnel.find(p=>p.display_name===historicalName(t)))?'person:'+personnel.find(p=>p.display_name===historicalName(t)).id:'')}function taskOwnerName(t){return ownerKey(t)?personName(ownerKey(t)):historicalName(t)?historicalName(t)+' (pending allocation)':'Unallocated'}function ownerPayload(v){if(v.startsWith('person:')){let p=personnel.find(p=>'person:'+p.id===v);if(!p)throw Error('Unknown personnel');return {owner:p.email||null,personnel_id:p.id}}if(v&&!domain.test(v))throw Error('Use a company email address.');return {owner:v||null,personnel_id:null}}
 function ownerValues(current){return [...new Set(['',actor,...(admin?personnel.filter(p=>!p.email).map(p=>'person:'+p.id):[]),...members.filter(m=>m.active).map(m=>m.email),...routes.map(r=>r.owner).filter(Boolean),current||''])]}function ownerOptions(current,extra=[]){return [...new Set([...ownerValues(current),...extra])].map(v=>'<option value="'+esc(v)+'" '+(v===(current||'')?'selected':'')+'>'+esc(v?(personName(v)):'Unallocated')+'</option>').join('')}function ownerSelect(current){return '<label>Allocate to</label><select name="owner">'+ownerOptions(current)+'</select>'}function colorClass(k,v){return k==='status'?'status-color st-'+String(v).toLowerCase().replace(/[^a-z]/g,''):k==='priority'?'status-color priority-'+String(v).toLowerCase():''}
 function deptColour(name){let c=catalogues.departments?.find(d=>d.name===name)?.colour;return /^#[0-9a-f]{6}$/i.test(c||'')?c:'#64748B'}function deptStyle(t){let c=deptColour(t.department),rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),weight=t.priority==='Urgent'?1:t.priority==='High'?0.60:0.17,bg=rgb.map(v=>Math.round(255+(v-255)*weight));let lum=bg.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);return 'background:rgb('+bg.join(',')+');color:'+(lum>.179?'#000':'#fff')+';border-left:4px solid '+c+';'}function start(t){let v=t.request_details?.startDate;return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:''}
-function enhance(list){let box=document.createElement('div');box.innerHTML='<div class="viewbar">'+['calendar','table'].map(v=>'<button class="secondary '+(layout===v?'active':'')+'" data-layout="'+v+'">'+v[0].toUpperCase()+v.slice(1)+'</button>').join('')+'<button class="secondary '+(myRequests?'active':'')+'" data-mine aria-pressed="'+myRequests+'">My requests</button><span class="muted">Today: '+today()+'</span></div><div class="bar"><select id="priority">'+opts(['','Low','Normal','High','Urgent'],filters.priority)+'</select><label>Due from <input type="date" id="from" value="'+esc(filters.from)+'"></label><label>To <input type="date" id="to" value="'+esc(filters.to)+'"></label></div>';workProjectControls(box.querySelector('.bar'));if(layout==='table')mountTaskTableControls(box.querySelector('.bar'));box.querySelector('#priority option').textContent='All priorities';$('content').prepend(box);box.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{layout=b.dataset.layout;render()});box.querySelector('[data-mine]').hidden=!permit('can_view_own');box.querySelector('[data-mine]').onclick=()=>{myRequests=!myRequests;scope='all';if(myRequests){filters.owner='';filters.department='';}render()};['priority','from','to'].forEach(k=>$(k).onchange=e=>{filters[k]=e.target.value;render()});$('content').querySelectorAll('[data-expand]').forEach(b=>b.onclick=()=>{let id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render()});$('content').querySelectorAll('[data-addchild]').forEach(b=>b.onclick=()=>{requestSubtask(rows.find(t=>t.id===b.dataset.addchild))});
+function enhance(list){let box=document.createElement('div');box.innerHTML='<div class="viewbar"><button class="secondary '+(myRequests?'active':'')+'" data-mine aria-pressed="'+myRequests+'">My requests</button><span class="muted">Today: '+today()+'</span></div><div class="bar"><select id="priority">'+opts(['','Low','Normal','High','Urgent'],filters.priority)+'</select><label>Due from <input type="date" id="from" value="'+esc(filters.from)+'"></label><label>To <input type="date" id="to" value="'+esc(filters.to)+'"></label></div>';workProjectControls(box.querySelector('.bar'));if(layout==='table')mountTaskTableControls(box.querySelector('.bar'));box.querySelector('#priority option').textContent='All priorities';$('content').prepend(box);box.querySelector('[data-mine]').hidden=!permit('can_view_own');box.querySelector('[data-mine]').onclick=()=>{myRequests=!myRequests;scope='all';if(myRequests){filters.owner='';filters.department='';}render()};['priority','from','to'].forEach(k=>$(k).onchange=e=>{filters[k]=e.target.value;render()});$('content').querySelectorAll('[data-expand]').forEach(b=>b.onclick=()=>{let id=b.dataset.expand;expanded.has(id)?expanded.delete(id):expanded.add(id);render()});$('content').querySelectorAll('[data-addchild]').forEach(b=>b.onclick=()=>{requestSubtask(rows.find(t=>t.id===b.dataset.addchild))});
 if(layout==='table')attachRows();else renderRolling(list);}
 
 let rollingStart=null,rollingLength=30,rollingSelected=null,attentionTab='attention',attentionPage=0,showSubtasks=true;
@@ -201,13 +577,20 @@ function quickEdit(button, task, key, autoSave = true) {
   };
 }
 function activeNotifications(){return notifications.filter(n=>{let t=rows.find(x=>x.id===n.task_id);return t&&openTask(t)})}function renderBell(){const n=activeNotifications().filter(x=>!x.read_at).length+unreadSpaces.size+chatMentions.length;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n}
-$('bell').onclick=()=>{show('<header><h3>Notifications</h3><button id="close" class="secondary">Close</button></header><div id="chatMentions"></div><div id="unreadProjects"></div><h4>New allocations</h4><p class="muted">Your assignment history</p><button class="secondary" id="markAll">Mark all read</button><div id="noticeList"></div>');drawChatMentions();if (unreadSpaces.size) $('unreadProjects').append(actionButton(
-  unreadSpaces.size+' unread project conversation'+(unreadSpaces.size===1?'':'s'), () => {
-    $('modal').close();
-    view='Project Spaces'; selectedSpace=[...unreadSpaces][0]; spaceTab='chat';
-    render();
-  }));
-$('noticeList').innerHTML=activeNotifications().map(n=>{let t=rows.find(x=>x.id===n.task_id);return '<div style="display:flex;align-items:center;gap:8px"><button class="notification '+(!n.read_at?'unread':'')+'" data-notification="'+esc(n.id)+'"><strong>'+esc(t?.project||'Task no longer visible')+'</strong><br>'+esc(t?.description||'Assignment changed')+'<br><small class="muted">'+esc(new Date(n.created_at).toLocaleString('en-GB'))+'</small></button>'+(!n.read_at?'<button class="secondary" data-read="'+esc(n.id)+'">Mark read</button>':'')+'</div>'}).join('')||'<p>No allocations yet.</p>';$('markAll').onclick=async()=>{try{await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).is('read_at',null));$('modal').close();await refresh(true)}catch(e){$('error').textContent=e.message}};$('noticeList').querySelectorAll('[data-read]').forEach(b=>b.onclick=async()=>{try{await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',b.dataset.read));await refresh();$('modal').close();$('bell').click()}catch(e){$('error').textContent=e.message}});$('noticeList').querySelectorAll('[data-notification]').forEach(b=>b.onclick=async()=>{try{let n=notifications.find(x=>x.id===b.dataset.notification);await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id));$('modal').close();await refresh(true);let t=rows.find(x=>x.id===n.task_id);if(t)edit(t);else notice('This task is no longer visible.')}catch(e){$('error').textContent=e.message}})};
+function mountNotifications(root,inModal){
+  const panel=makeEl('section');
+  panel.innerHTML='<div id="chatMentions"></div><div id="unreadProjects"></div><h4>New allocations</h4><p class="muted">Your assignment history</p><button class="secondary" id="markAll">Mark all read</button><div id="noticeList"></div>';
+  root.append(panel);
+  drawChatMentions();
+  drawInboxChats();
+$('noticeList').innerHTML=activeNotifications().map(n=>{let t=rows.find(x=>x.id===n.task_id);return '<div style="display:flex;align-items:center;gap:8px"><button class="notification '+(!n.read_at?'unread':'')+'" data-notification="'+esc(n.id)+'"><strong>'+esc(t?.project||'Task no longer visible')+'</strong><br>'+esc(t?.description||'Assignment changed')+'<br><small class="muted">'+esc(new Date(n.created_at).toLocaleString('en-GB'))+'</small></button>'+(!n.read_at?'<button class="secondary" data-read="'+esc(n.id)+'">Mark read</button>':'')+'</div>'}).join('')||'<p>No allocations yet.</p>';$('markAll').onclick=async()=>{try{await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).is('read_at',null));if(inModal)$('modal').close();await refresh(true)}catch(e){notice(e.message)}};$('noticeList').querySelectorAll('[data-read]').forEach(b=>b.onclick=async()=>{try{await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',b.dataset.read));await refresh();if(inModal)$('modal').close();if(inModal)$('bell').click()}catch(e){notice(e.message)}});$('noticeList').querySelectorAll('[data-notification]').forEach(b=>b.onclick=async()=>{try{let n=notifications.find(x=>x.id===b.dataset.notification);await check(await db.from('task_notifications').update({read_at:new Date().toISOString()}).eq('id',n.id));if(inModal)$('modal').close();await refresh(true);let t=rows.find(x=>x.id===n.task_id);if(t)edit(t);else notice('This task is no longer visible.')}catch(e){notice(e.message)}})
+}
+$('bell').onclick=()=>{
+  if(view==='Inbox')return;
+  show('<header><h3>Notifications</h3><button id="close" class="secondary">Close</button></header>');
+  mountNotifications($('editor'),true);
+};
+
 
 const permissionFields=[['can_submit','Submit requests'],['can_view_own','View own submitted requests'],['can_view_unallocated','View unallocated tasks'],['can_edit_own','Update own tasks'],['can_complete','Complete tasks'],['can_review','Request review / escalation'],['can_subtasks','Create subtasks'],['can_allocate','Allocate tasks within permitted departments'],['can_rfq','Access RFQs'],['can_rfp','Access RFPs']];
 function renderCatalogues(){let el=document.createElement('section');el.innerHTML=['departments','types'].map(k=>'<h3>'+ (k==='departments'?'Departments':'Task types')+'</h3><p class="muted">Add a new classification or deactivate an unused option. Historical records retain their original classification.</p><form class="quickadd" data-catalogue="'+k+'"><input name="name" required maxlength="80" placeholder="New name"><button class="primary">Add</button></form><div class="bar">'+catalogues[k].map(x=>'<label><input type="checkbox" data-cat="'+k+'" data-name="'+esc(x.name)+'" '+(x.active?'checked':'')+'> '+esc(x.name)+'</label>'+(k==='departments'?'<label>Colour <input type="color" data-colour="'+esc(x.name)+'" value="'+deptColour(x.name)+'"></label>':'')).join('')+'</div>').join('');$('content').prepend(el);el.querySelectorAll('[data-colour]').forEach(b=>b.onchange=async()=>{try{await check(await db.from('task_departments').update({colour:b.value}).eq('name',b.dataset.colour));await refresh();render()}catch(e){notice(e.message)}});el.querySelectorAll('form').forEach(f=>f.onsubmit=async e=>{e.preventDefault();try{let k=f.dataset.catalogue,name=f.elements.name.value.trim();if(!name)throw Error('Enter a name');await check(await db.from(k==='departments'?'task_departments':'task_types').insert({name}));if(k==='departments')await check(await db.from('task_routing').insert({route:name}));await refresh();render()}catch(e){notice(e.message)}});el.querySelectorAll('[data-cat]').forEach(b=>b.onchange=async()=>{try{await check(await db.from(b.dataset.cat==='departments'?'task_departments':'task_types').update({active:b.checked}).eq('name',b.dataset.name));await refresh();render()}catch(e){b.checked=!b.checked;notice(e.message)}})}
@@ -511,6 +894,7 @@ async function refreshUnreadSpaces() {
     unreadSpaces = new Set(data.map(row => row.space_id));
     renderBell();
     drawSpaceUnread();
+    drawInboxChats();
   } catch (failure) {
     console.warn('Project unread status unavailable', failure.message);
   }
@@ -523,7 +907,7 @@ function scheduleUnreadRefresh() {
 
 function drawSpaceUnread() {
   const nav = $('nav').querySelector('[data-nav="Project Spaces"]');
-  if (nav) nav.textContent = unreadSpaces.size ? 'Project Spaces ('+unreadSpaces.size+' unread)' : 'Project Spaces';
+  if (nav) nav.textContent = unreadSpaces.size ? 'Workspaces ('+unreadSpaces.size+' unread)' : 'Workspaces';
   for (const button of $('content').querySelectorAll('[data-space]')) {
     const unread = unreadSpaces.has(button.dataset.space);
     button.classList.toggle('unread-space', unread);
@@ -873,35 +1257,117 @@ function mountProjectTaskThreads(panel,spaceId){
   const selected=tasks.find(task=>task.id===selectedTaskThreads.get(spaceId));
   if(selected){threadList.open=true;open(selected);}
 }
-function mountTaskComments(t){let root=makeEl('section');root.append(makeEl('h3','Task discussion'));$('editor').append(root);root.append(makeEl('p','Project tasks have a thread under Project Spaces → Chat → Task threads. Task permissions apply.','muted'));messagePanel(root,'task_id',t.id)}
+function mountTaskComments(t){let root=makeEl('section');root.append(makeEl('h3','Task discussion'));$('editor').append(root);root.append(makeEl('p','Project tasks have a thread under Workspaces → Chat → Task threads. Task permissions apply.','muted'));messagePanel(root,'task_id',t.id)}
 async function renderSpaces(){const generation=++spaceGeneration,root=$('content');root.replaceChildren(makeEl('p','Loading project spaces…','muted'));try{let spaces=await readPages(() => db.from('centurian_spaces').select('*').order('name').order('id'));if(generation!==spaceGeneration||view!=='Project Spaces')return;if(!spaces.some(x=>x.id===selectedSpace)){
    if(requestedMessage?.space===selectedSpace){requestedMessage=null;notice('You no longer have access to the source project.');}
    selectedSpace=spaces[0]?.id||null;
  }
- let grid=makeEl('div',undefined,'spaces-grid'),sidebar=makeEl('div',undefined,'spaces-list'),panel=makeEl('section');grid.append(sidebar,panel);root.replaceChildren(grid);sidebar.append(makeEl('h3','Spaces'));
- for (const listed of spaces) {
-   const button = actionButton(listed.name, () => {
-     if (selectedSpace===listed.id && spaceTab==='chat') return;
-     selectedSpace=listed.id; spaceTab='chat'; renderSpaces();
-   }, 'secondary space-entry'+(listed.id===selectedSpace?' active':''));
-   button.dataset.space=listed.id;
-   button.dataset.name=projectContext(betaProjects.find(project=>project.id===listed.id))||listed.name;
-   sidebar.append(button);
+ let grid=makeEl('div',undefined,'spaces-grid'),sidebar=makeEl('div',undefined,'spaces-list'),panel=makeEl('section');grid.append(sidebar,panel);root.replaceChildren(grid);
+ const search=makeEl('input');search.type='search';search.placeholder='Find a workspace';
+ search.setAttribute('aria-label','Find a workspace');search.value=workspaceQuery;
+ const list=makeEl('div',undefined,'spaces-list');
+ sidebar.append(search);
+ if(betaSettings?.creation_enabled){
+   const add=makeEl('details');add.append(makeEl('summary','New workspace'));
+   addWorkspaceForm(add,id=>{selectedSpace=id;spaceTab='tasks';workspaceQuery='';});
+   sidebar.append(add);
  }
+ sidebar.append(list);
+ const favouritesKey='centurian-workspaces:'+actor;
+ let favourites=new Set();
+ try{favourites=new Set(JSON.parse(localStorage.getItem(favouritesKey)||'[]'));}catch{}
+ function drawList(){
+   list.replaceChildren();
+   const term=workspaceQuery.trim().toLowerCase();
+   const ordered=[...spaces].sort((a,b)=>Number(favourites.has(b.id))-Number(favourites.has(a.id)));
+   for(const listed of ordered){
+     const label=projectContext(betaProjects.find(project=>project.id===listed.id))||listed.name;
+     if(!label.toLowerCase().includes(term))continue;
+     const line=makeEl('div',undefined,'workspace-choice');
+     const button=actionButton(label,()=>{
+       if(selectedSpace===listed.id)return;
+       selectedSpace=listed.id;spaceTab='chat';renderSpaces();
+     },'secondary space-entry'+(listed.id===selectedSpace?' active':''));
+     button.dataset.space=listed.id;button.dataset.name=label;
+     const fav=actionButton(favourites.has(listed.id)?'★':'☆',()=>{
+       if(favourites.has(listed.id))favourites.delete(listed.id);else favourites.add(listed.id);
+       try{localStorage.setItem(favouritesKey,JSON.stringify([...favourites]));}catch{}
+       drawList();list.querySelector('[data-favourite="'+CSS.escape(listed.id)+'"]')?.focus();
+     });
+     fav.dataset.favourite=listed.id;
+     fav.setAttribute('aria-label','Favourite '+label);
+     fav.setAttribute('aria-pressed',String(favourites.has(listed.id)));
+     line.append(button,fav);list.append(line);
+   }
+   if(!list.children.length)list.append(makeEl('p','No matching workspaces.','muted'));
+   drawSpaceUnread();
+ }
+ search.oninput=()=>{workspaceQuery=search.value;drawList();};
+ drawList();
+
  drawSpaceUnread();
  const sp=spaces.find(x=>x.id===selectedSpace);if(!sp){panel.append(makeEl('p','No project spaces available.','muted'));return}
- panel.append(makeEl('h2',projectContext(betaProjects.find(project=>project.id===sp.id))||sp.name));let tabs=makeEl('div',undefined,'viewbar');for(let [k,l] of [['chat','Chat'],['tasks','Tasks'],['files','Files'],['programme','Programme'],...(admin?[['members','Members']]:[])])tabs.append(actionButton(l,()=>{if(spaceTab!==k){spaceTab=k;renderSpaces()}},'secondary'+(spaceTab===k?' active':'')));panel.append(tabs);
+ panel.append(makeEl('h2',projectContext(betaProjects.find(project=>project.id===sp.id))||sp.name));let tabs=makeEl('div',undefined,'viewbar');for(let [k,l] of [['chat','Chat'],['tasks','Tasks'],['files','Files'],['programme','Programme'],['details','Details'],...(admin?[['members','Members']]:[])])tabs.append(actionButton(l,()=>{if(spaceTab!==k){spaceTab=k;renderSpaces()}},'secondary'+(spaceTab===k?' active':'')));panel.append(tabs);
  if(spaceTab==='chat'){messagePanel(panel,'space_id',sp.id,sp);mountProjectTaskThreads(panel,sp.id);return}
  if(spaceTab==='programme'){
    const project=betaProjects.find(item=>item.id===sp.id);
-   if(project)panel.append(actionButton('Open project programme',()=>{betaJob=project.id;view='Projects';render();}));
-   else panel.append(makeEl('p','This conversation is not linked to a beta project.','muted'));
+   if(project)await showBetaProgramme(panel,project,()=>generation===spaceGeneration&&view==='Project Spaces',
+     renderSpaces,true);
+   else panel.append(makeEl('p','This conversation has no programme.','muted'));
    return;
+ }
+ if(spaceTab==='details'){
+   const project=betaProjects.find(item=>item.id===sp.id);
+   if(!project){panel.append(makeEl('p','This workspace has a conversation and its linked records.'));return;}
+   const form=makeEl('form',undefined,'quickadd');
+   const writable=admin||project.created_by===actor;
+   for(const [key,label] of [['customer','Client'],['site','Site'],['reference','Job reference']]){
+     const field=makeEl('input');field.name=key;field.value=project[key]||'';
+     field.maxLength=200;field.readOnly=!writable;appendQuickField(form,label,field);
+   }
+   if(writable){
+     const save=makeEl('button','Save details','primary');
+     form.append(save);
+     form.onsubmit=async event=>{
+       event.preventDefault();save.disabled=true;
+       const fields=new FormData(form);
+       try{
+         check(await db.rpc('workspace_details',{p_id:project.id,p_customer:fields.get('customer'),
+           p_site:fields.get('site'),p_reference:fields.get('reference')}));
+         await refresh(true);
+       }catch(e){notice(e.message);save.disabled=false;}
+     };
+   }
+   panel.append(form);return;
  }
  if(spaceTab==='members'){let ms=await check(await db.from('centurian_space_members').select('email').eq('space_id',sp.id));if(generation!==spaceGeneration||view!=='Project Spaces')return;for(let m of ms){let row=makeEl('p',personName(m.email)+' ');row.append(actionButton('Remove',async()=>{try{await check(await db.from('centurian_space_members').delete().eq('space_id',sp.id).eq('email',m.email));renderSpaces()}catch(e){notice(e.message)}}));panel.append(row)}let f=makeEl('form',undefined,'quickadd'),sel=makeEl('select');for(let m of members.filter(m=>m.active&&!ms.some(x=>x.email===m.email))){let o=makeEl('option',m.display_name||m.email);o.value=m.email;sel.append(o)}let b=makeEl('button','Add participant','primary');b.disabled=!sel.options.length;f.append(sel,b);f.onsubmit=async e=>{e.preventDefault();try{await check(await db.from('centurian_space_members').insert({space_id:sp.id,email:sel.value}));renderSpaces()}catch(e){notice(e.message)}};panel.append(f);return}
  let linked=await readPages(() => db.from('centurian_space_tasks').select('task_id').eq('space_id',sp.id).order('task_id'));if(generation!==spaceGeneration||view!=='Project Spaces')return;const linkedIds=new Set(linked.map(item=>item.task_id));let tasks=rows.filter(t=>linkedIds.has(t.id)&&!t.private&&!t.archived_at);
  if(spaceTab==='files'){projectFilesPanel(panel,sp.id,tasks);return}
  if(permit('can_submit'))panel.append(actionButton('New task',()=>createSpaceTask(sp),'primary'));
+ if(betaProjects.some(project=>project.id===sp.id)){
+   mountCapture(panel,{key:'workspace:'+sp.id,space:sp});
+   const attachable=rows.filter(t=>!t.project_id&&!t.parent_id&&!t.archived_at&&!t.private&&
+     t.request_type==='Task'&&(admin||(t.owner===actor&&can(t))));
+   if(attachable.length){
+     const form=makeEl('form',undefined,'quickadd');
+     const select=makeEl('select');
+     select.append(new Option('Select an existing task',''),...attachable.map(t=>new Option(t.description,t.id)));
+     select.required=true;
+     const submit=makeEl('button','Add existing task','secondary');
+     const error=makeEl('span');error.setAttribute('role','status');
+     appendQuickField(form,'Existing task',select);form.append(submit,error);
+     form.onsubmit=async event=>{
+       event.preventDefault();submit.disabled=true;
+       const task=attachable.find(t=>t.id===select.value);
+       try{
+         check(await db.rpc('beta_link_legacy_task',{p_task:task.id,p_project:sp.id,p_updated:task.updated_at}));
+         await refresh(true);
+       }catch(e){error.textContent=e.message;submit.disabled=false;}
+     };
+     panel.append(form);
+   }
+ }
+
 
  const rendered = new Set();
  const children = tasks.reduce((group, task) => {
@@ -918,10 +1384,15 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
      projectTaskControl(task, 'Owner:', 'owner', taskOwnerName(task)),
      projectTaskControl(task, 'Due:', 'due', task.due || 'No due date'),
      ...(task.activity_id?[makeEl('small',betaDueLabel(task))]:[]),
+     ...(task.activity_id&&task.follows_programme?[actionButton('Programme',()=>openProgramme(task.project_id,task.activity_id))]:[]),
      makeEl('span', displayStatus(task), colorClass('status', displayStatus(task))),
      actionButton('Open', () => edit(task)));
    if (permit('can_submit') && canCreateSpaceChild(task)) {
-     line.append(actionButton('Add subtask', () => createSpaceTask(sp, task)));
+     if(task.project_id){
+       const sub=makeEl('details');sub.append(makeEl('summary','Add subtask'));
+       mountCapture(sub,{key:'child:'+task.id,parent:task});
+       item.append(sub);
+     }else line.append(actionButton('Add subtask', () => createSpaceTask(sp, task)));
    }
    if (canCell(task,'status') && !isMaster(task) && permit('can_complete') && openTask(task)) {
      line.append(actionButton('Complete', async event => {
@@ -948,7 +1419,7 @@ async function renderSpaces(){const generation=++spaceGeneration,root=$('content
        renderSpaces();
      } catch (failure) {notice(failure.message);}
    }));
-   item.append(line);
+   item.prepend(line);
    parentPanel.append(item);
    const subtasks = children.get(task.id);
    if (subtasks?.length) {
@@ -1523,7 +1994,7 @@ function redrawProgrammeActions(){
     else draw(rows.filter(row=>row.activity_id===id&&!row.private&&!row.archived_at));
   }
 }
-async function showBetaProgramme(root,project,active) {
+async function showBetaProgramme(root,project,active,redraw=renderBetaProjects,embedded=false) {
   const [items,people,baseline,data,history]=await Promise.all([
     readPages(()=>db.from('beta_programme').select('*').eq('project_id',project.id).order('position').order('id')),
     db.rpc('centurian_mention_candidates',{p_space:project.id}),
@@ -1544,7 +2015,7 @@ async function showBetaProgramme(root,project,active) {
     busy=true;
     const controls=form?[...form.elements]:[];
     for(const control of controls)control.disabled=true;
-    try {check(await db.rpc(method,params));renderBetaProjects();}
+    try {check(await db.rpc(method,params));redraw();}
     catch(failure){notice(failure.message);}
     finally{
       busy=false;
@@ -1552,17 +2023,19 @@ async function showBetaProgramme(root,project,active) {
       resumeRealtimeRefresh();
     }
   };
+  if(!embedded){
   const nav=makeEl('div',undefined,'bar');
   nav.append(actionButton(betaReturn?'Return to '+betaReturn:'All projects',()=>{
     const destination=betaReturn;betaJob=null;betaReturn=null;
     if(destination==='Work Management'){view=destination;render();}
-    else {if(destination)betaMode=destination;renderBetaProjects();}
+    else {if(destination)betaMode=destination;redraw();}
 
   }),
     actionButton('Chat',()=>openBetaSpace(project,'chat')),
     actionButton('Files',()=>openBetaSpace(project,'files')),
     actionButton('Project tasks',()=>openBetaSpace(project,'tasks')));
   root.append(nav,makeEl('h2',project.name),makeEl('p',[project.customer,project.site,project.reference].filter(Boolean).join(' · ')));
+  }
   const summary=makeEl('div',undefined,'beta-summary');
   for(const [label,value] of [['Target',target||'No target set'],['Planning forecast',forecast||'Unscheduled'],
     ['Target comparison',target&&forecast?(forecast>target?'Forecast exceeds target':'Within target'):'No comparison'],
@@ -1590,7 +2063,7 @@ async function showBetaProgramme(root,project,active) {
   for(const item of items.filter(item=>item.milestone)){
     const row=makeEl('div',undefined,'bar');
     row.append(makeEl('span',item.label+' · '+(item.finish||'Undated')),
-      actionButton('Edit date',()=>{expandedProgramme.add(item.id);betaFocus={activity:item.id};renderBetaProjects();}),
+      actionButton('Edit date',()=>{expandedProgramme.add(item.id);betaFocus={activity:item.id};redraw();}),
       actionButton('Remove milestone',()=>run('beta_remove_milestone',{p_project:project.id,p_item:item.id,p_version:item.version})));
     root.append(row);
   }
@@ -1612,7 +2085,7 @@ async function showBetaProgramme(root,project,active) {
     button.disabled=true;
     try {
       check(await db.rpc('beta_add_item',{p_project:project.id,p_id:newItem,p_label:fields.label,p_milestone:false}));
-      renderBetaProjects();
+      redraw();
     } catch(failure) {notice(failure.message);button.disabled=false;}
   };
   root.append(add,makeEl('h3','Programme'));
@@ -1638,16 +2111,16 @@ async function showBetaProgramme(root,project,active) {
     const expanded=expandedProgramme.has(item.id), row=makeEl('div',undefined,'beta-row');
     const open=actionButton((expanded?'▾ ':'▸ ')+item.label,()=>{
       if (expanded) expandedProgramme.delete(item.id); else expandedProgramme.add(item.id);
-      renderBetaProjects();
+      redraw();
     });
     open.setAttribute('aria-expanded',String(expanded));
     const label=makeEl('div',undefined,'beta-label');label.append(open,
       makeEl('div',item.finish?(item.starts?formatProgrammeDate(item.starts)+' – ':'')+formatProgrammeDate(item.finish):'Unscheduled','muted'));
     if(!item.milestone)label.append(actionButton('+ Action',()=>{
-      expandedProgramme.add(item.id);betaFocus={activity:item.id,add:true};renderBetaProjects();
+      expandedProgramme.add(item.id);betaFocus={activity:item.id,add:true};redraw();
     }));
     label.append(actionButton('Notes / details',()=>{
-      expandedProgramme.add(item.id);betaFocus={activity:item.id};renderBetaProjects();
+      expandedProgramme.add(item.id);betaFocus={activity:item.id};redraw();
     }));
     row.append(label);
     const line=makeEl('div',undefined,'beta-track');
@@ -1684,7 +2157,7 @@ async function showBetaProgramme(root,project,active) {
         check(await db.rpc('beta_schedule',{p_project:project.id,p_item:item.id,p_version:item.version,
           p_start:start||null,p_finish:finish||null}));
         await refresh();
-        renderBetaProjects();
+        redraw();
       } catch(failure) {notice(failure.message);}
     };
     if (!item.finish) line.append(makeEl('span','Undated','muted'));

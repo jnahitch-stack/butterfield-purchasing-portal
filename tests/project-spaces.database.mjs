@@ -245,11 +245,68 @@ await asUser(member,'member');
 await assert.rejects(allocate(legacyChild,project,survey,datedVersion.updated_at),/Administrator/);
 await reset();
 await db.exec(readFileSync(new URL('20261209100000_department_functions.sql',migrations),'utf8'));
+await db.exec(readFileSync(new URL("20261214150000_quick_work.sql",migrations),"utf8"));
 await asUser(admin,'admin');
 await rows("update public.task_departments set function_name='Commercial' where name='General'");
 assert.deepEqual(await rows("select function_name from public.task_departments where name='General'"),[{function_name:'Commercial'}]);
 await asUser(member,'member');
 await rows("update public.task_departments set function_name='Production' where name='General'");
 assert.deepEqual(await rows("select function_name from public.task_departments where name='General'"),[{function_name:'Commercial'}]);
+const quickId=uuid(80), quickChild=uuid(81), workspace=uuid(82), sameName=uuid(83), delegated=uuid(84);
+const workspaceCreate=(id,name='Workshop')=>rows('select public.create_workspace($1,$2) id',[id,name]);
+const capture=(id,{description='Order samples',project=null,parent=null,assignee=email('member'),due=null}={})=>
+  rows("select public.capture_task($1,$2,'General',$3,$4,$5,$6) id",[id,description,project,parent,assignee,due]);
+const taskVersion=async id=>(await rows('select updated_at::text from public.tasks where id=$1',[id]))[0]?.updated_at;
+const attach=(id,project,version)=>rows('select public.beta_link_legacy_task($1,$2,$3)',[id,project,version]);
+
+// Exercise personal capture with no department editing or allocation rights.
+await reset();
+await rows("update public.task_members set edit_departments='{}',can_allocate=false where email=$1",[email('member')]);
+await asUser(member,'member');
+await assert.rejects(capture(delegated,{assignee:email('outsider')}),/Allocation permission/);
+assert.deepEqual(await capture(quickId),[{id:quickId}]);
+assert.deepEqual(await capture(quickId),[{id:quickId}]);
+assert.deepEqual(await rows('select owner,status,priority,due,project_id,created_by from public.tasks where id=$1',[quickId]),
+  [{owner:email('member'),status:'To do',priority:'Normal',due:null,project_id:null,created_by:email('member')}]);
+const staleQuick=await taskVersion(quickId);
+await rows("update public.tasks set due='2026-12-24' where id=$1",[quickId]);
+await capture(quickChild,{description:'Check colour',parent:quickId});
+await assert.rejects(workspaceCreate(workspace),/switched off/);
+await asUser(admin,'admin');
+await rows('update public.beta_settings set creation_enabled=true');
+await asUser(member,'member');
+assert.deepEqual(await workspaceCreate(workspace),[{id:workspace}]);
+assert.deepEqual(await workspaceCreate(workspace),[{id:workspace}]);
+assert.deepEqual(await workspaceCreate(sameName),[{id:sameName}]);
+await assert.rejects(attach(quickId,workspace,staleQuick),/Task changed/);
+await attach(quickId,workspace,await taskVersion(quickId));
+assert.deepEqual(await rows('select id,project_id from public.tasks where id in ($1,$2) order by id',[quickId,quickChild]),
+  [{id:quickId,project_id:workspace},{id:quickChild,project_id:workspace}]);
+await rows("select public.workspace_details($1,'Synthetic client','Synthetic site','JOB-01')",[workspace]);
+assert.deepEqual(await rows('select customer,site from public.beta_projects where id=$1',[workspace]),
+  [{customer:'Synthetic client',site:'Synthetic site'}]);
+await rows("update public.tasks set status='Complete' where id=$1",[quickChild]);
+assert.equal((await rows('select completed_by from public.tasks where id=$1',[quickChild]))[0].completed_by,email('member'));
+await asUser(outsider,'outsider');
+assert.deepEqual(await rows('select id from public.tasks where id=$1',[quickId]),[]);
+await assert.rejects(capture(delegated,{project:workspace,assignee:email('outsider')}),/Workspace access denied/);
+await assert.rejects(rows("select public.workspace_details($1,'Other','','')",[workspace]),/Workspace access denied/);
+await asUser(suspended,'suspended');
+await assert.rejects(workspaceCreate(uuid(85)),/Active account required/);
+await assert.rejects(capture(uuid(86)),/submission permission/);
+await asUser(admin,'admin');
+await assert.rejects(rows("select public.beta_create_project($1,'Formal project','','','')",[uuid(87)]),/Customer and site/);
+await rows("insert into public.centurian_space_members(space_id,email) values($1,$2)",[workspace,email('outsider')]);
+await reset();
+await rows("update public.task_members set edit_departments=array['General'],can_allocate=true where email=$1",[email('member')]);
+await asUser(member,'member');
+await capture(delegated,{project:workspace,assignee:email('outsider')});
+assert.deepEqual(await rows('select id,created_by,owner from public.tasks where id=$1',[delegated]),
+  [{id:delegated,created_by:email('member'),owner:email('outsider')}]);
+await asUser(outsider,'outsider');
+assert.deepEqual(await rows('select id,project_id from public.tasks where id=$1',[delegated]),
+  [{id:delegated,project_id:workspace}]);
+await assert.rejects(rows("select public.workspace_details($1,'Other','','')",[workspace]),/owner or administrator/);
+console.log('Quick Work database regression passed.');
 console.log('Pre-construction data regression passed.');
 await db.close();
