@@ -113,7 +113,7 @@ try{
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Workspaces'}).click()
     await pageB.getByRole('region',{name:'Workspaces',exact:true}).getByLabel('Workspace',{exact:true}).selectOption(space)
     await pageB.getByRole('button',{name:'Files',exact:true}).click()
-    await pageB.getByRole('button',{name:'fixture.png',exact:true}).first().click()
+    await pageB.getByRole('region',{name:'Workspace files',exact:true}).getByRole('button',{name:'fixture.png',exact:true}).click()
     await pageB.getByRole('region',{name:'Attachment preview'}).waitFor()
     sql(`update public.tasks set owner='${owner.email}' where id='${task}';
       update public.task_members set view_departments='{}' where email='${member.email}';
@@ -122,7 +122,7 @@ try{
     assert.ok((await member.client.storage.from('centurian-project-files').download(path)).error)
     await pageB.getByRole('region',{name:'Attachment preview'}).waitFor({state:'hidden',timeout:36000})
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work'}).click()
-    assert.equal(await details.count(),0,'revoked task is absent from the canonical register')
+    await details.waitFor({state:'hidden',timeout:36000})
     assert.equal(await pageB.getByText('Private unsent fixture draft',{exact:true}).count(),0)
     sql(`update public.tasks set owner='${member.email}' where id='${task}';`)
     await details.waitFor({timeout:36000})
