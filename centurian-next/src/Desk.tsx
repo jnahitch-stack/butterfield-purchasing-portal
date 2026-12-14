@@ -1,3 +1,6 @@
+import { GripVertical, Maximize2, Minimize2, Minus, MoreHorizontal, Plus } from 'lucide-react'
+import { ColourPicker } from './Design'
+import { padColours, padStyle } from './design'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Filters } from './Filters'
 import { TaskRows, type RowActions } from './TaskRows'
@@ -23,6 +26,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   const fields = useRef(new Map<string, HTMLTextAreaElement>())
   const pending = useRef('')
   const [width, setWidth] = useState(980)
+  const [mobileFilters, setMobileFilters] = useState(false)
   const [dragMode, setDragMode] = useState<'move' | 'link'>('move')
   const [childFor, setChildFor] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -55,7 +59,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     const x = mobile ? 0 : Math.min(state.pads.length * 35 + 25, width - 360)
     const y = Math.min(deskHeight - 380, top + 22 + (state.pads.length % 5) * 25)
     const desktop = constrain({ x, y, w: 365, h: 310 }, width)
-    const pad: Pad = { id: padId, name: label, mode: 'manual', references: [], filter: emptyFilter(),
+    const pad: Pad = { id: padId, name: label, mode: 'manual', references: [], filter: emptyFilter(), colour: padColours[state.pads.length % padColours.length],
       desktop, ...(mobile ? { mobile: { ...desktop, w: width - 12 } } : {}), collapsed: false,
       z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }
     pending.current = padId
@@ -72,7 +76,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
         if (name.current) name.current.value = ''
       }}>
         <input ref={name} aria-label="New notepad name" placeholder="Name a notepad…" maxLength={60} required/>
-        <button type="submit" className="primary">New notepad</button>
+        <button type="submit" className="primary"><Plus size={16} aria-hidden="true"/>New notepad</button>
       </form>
       <div className="desk-actions">
         {state.focus && <button type="button" onClick={() => setState({ ...state, focus: undefined })}>Restore desk</button>}
@@ -80,8 +84,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
           onChange={event => setDragMode(event.target.value as 'move' | 'link')}><option value="move">Move</option><option value="link">Link same task</option></select></label>
       </div>
     </div>
-    <details className="filter-bar" open>
-      <summary>Work filters</summary><Filters value={state.filters} update={filters => setState({ ...state, filters })}
+    <details className="filter-bar" open={!mobile||mobileFilters} onToggle={event=>{if(mobile)setMobileFilters(event.currentTarget.open)}}>
+      <summary>Filters</summary><Filters showSearch={false} value={state.filters} update={filters => setState({ ...state, filters })}
         scope={state.scope} onScope={scope => setState({ ...state, scope })}/>
     </details>
     <div className="desk-scroll" aria-label="Notebook desk">
@@ -111,23 +115,24 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
               : { ...initial, x: initial.x + x, y: initial.y + y }, width))
           }
           return <section key={pad.id} aria-label={pad.name} className={'notepad'+(pad.collapsed?' collapsed':'')}
-            data-pad={pad.id} style={{ left: rect.x, top: rect.y, width: rect.w, height: pad.collapsed ? 38 : rect.h,
+            data-pad={pad.id} data-colour={pad.colour||'neutral'} style={{ ...padStyle(pad.colour),left: rect.x, top: rect.y, width: rect.w, height: pad.collapsed ? 48 : rect.h,
               zIndex: geometry.live?.pad===pad.id ? stacking.length+1 : stacking.indexOf(pad.id)+1 }}>
             <header className="pad-header" onPointerDown={event => {
               if (event.target instanceof Element && event.target.closest('input,button,summary')) return
               begin(event, 'move')
             }}>
               <button type="button" className="pad-grip" aria-label={'Move notepad '+pad.name} title="Drag or use arrow keys"
-                onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyboardMove(event)}>⠿</button>
+                onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyboardMove(event)}><GripVertical size={19} aria-hidden="true"/></button>
               <input className="pad-title" key={pad.name} defaultValue={pad.name} maxLength={60} aria-label={'Rename '+pad.name}
                 onBlur={event => { const label=event.currentTarget.value.trim(); if (label && label!==pad.name) update(pad,{name:label},'Notepad renamed.');else event.currentTarget.value=pad.name }}
                 onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();if(event.key==='Escape'){event.currentTarget.value=pad.name;event.currentTarget.blur()}}}/>
+              <ColourPicker name={pad.name} colour={pad.colour||'neutral'} change={colour=>update(pad,{colour},'Notepad colour saved.')}/>
               <button type="button" className="glyph" aria-label={(pad.collapsed?'Restore ':'Minimise ')+pad.name}
-                onClick={() => update(pad,{collapsed:!pad.collapsed},pad.collapsed?'Notepad restored.':'Notepad minimised.')}>{pad.collapsed?'+':'−'}</button>
+                onClick={() => update(pad,{collapsed:!pad.collapsed},pad.collapsed?'Notepad restored.':'Notepad minimised.')}>{pad.collapsed?<Plus size={16}/>:<Minus size={16}/>}</button>
               <button type="button" className="glyph" aria-label={(state.focus?'Restore desk from ':'Focus ')+pad.name}
-                onClick={() => setState({ ...state, focus: state.focus ? undefined : pad.id })}>⛶</button>
+                onClick={() => setState({ ...state, focus: state.focus ? undefined : pad.id })}>{state.focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
               <details className="pad-settings">
-                <summary aria-label={'Notepad options for '+pad.name}>···</summary>
+                <summary aria-label={'Notepad options for '+pad.name}><MoreHorizontal size={17} aria-hidden="true"/></summary>
                 <div>
                   <label>Membership<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
                     <option value="manual">Manual</option><option value="automatic">Automatic filters</option></select></label>
@@ -157,7 +162,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                   aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
                   value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
                   onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
-                <button type="submit" aria-label={'Add action in '+pad.name}>↵</button>
+                <button type="submit" aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
               </form>
               {!state.focus&&<>
                 <div className="resize-east" onPointerDown={event=>begin(event,'e')}/>

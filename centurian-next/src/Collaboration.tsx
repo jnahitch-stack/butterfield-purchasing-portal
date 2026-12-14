@@ -1,11 +1,26 @@
+import { Bell, Download, FileText, Send, X } from 'lucide-react'
+import { Avatar } from './Design'
 import { useEffect, useRef, useState } from 'react'
 import { departments, id, people, status, workspaces, workspaceName, type Event, type Message, type State, type Task } from './model'
 
 type Props = {state: State; open: (id: string) => void; commit: (state: State, message: string) => void}
 
+function SampleFile({ task }: {task:Task}) {
+  function download(){
+    const url=URL.createObjectURL(new Blob(['Centurian Next synthetic reference\n'+task.text+'\n'],{type:'text/plain'}))
+    const link=document.createElement('a')
+    link.href=url;link.download='synthetic-task-reference.txt';link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <div className="file-card">
+    <FileText size={20} aria-hidden="true"/><div><strong>{task.text}</strong><small>Synthetic reference · Text file</small></div>
+    <button type="button" className="chip" onClick={download}><Download size={15} aria-hidden="true"/>Download sample reference</button>
+  </div>
+}
+
 function Messages({ messages, open }: { messages: Message[]; open: Props['open'] }) {
   return <ol className="messages">{messages.map(message =>
-    <li key={message.id}><strong>{message.author}</strong><p>{message.text}</p>
+    <li key={message.id}><div className="message-author"><Avatar name={message.author}/><strong>{message.author}</strong></div><p>{message.text}</p>
       {message.task && <button type="button" onClick={() => open(message.task!)}>Open referenced action</button>}</li>)}</ol>
 }
 
@@ -22,12 +37,12 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
     <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
-    <div className="tabs">{['Work','Chat'].map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
+    <div className="tabs">{['Work','Chat','Files'].map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
     {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
       <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
       <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
-    </li>)}</ul>:<>
-      <h2>General chat <small>Simulated</small></h2><Messages messages={chat} open={open}/>
+    </li>)}</ul>:tab==='Files'?<div className="file-list">{tasks.map(task=><SampleFile key={task.id} task={task}/>)}</div>:<>
+      <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={chat} open={open}/>
       <form className="discussion-form" onSubmit={event=>{
         event.preventDefault()
         const text=drafts.get('workspace:'+workspace)?.trim()
@@ -40,7 +55,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
           onChange={event=>{drafts.set('workspace:'+workspace,event.target.value);setRevision(value=>value+1)}}/>
         <label>Reference an action <select aria-label="Reference an action" value={reference} onChange={event=>setReference(event.target.value)}>
           <option value="">No reference</option>{tasks.map(task=><option key={task.id} value={task.id}>{task.text}</option>)}</select></label>
-        <button className="primary" type="submit">Send</button>
+        <button className="primary" type="submit"><Send size={15} aria-hidden="true"/>Send</button>
       </form>
     </>}
   </section>
@@ -50,7 +65,7 @@ export function Inbox({ state,open,commit }:Props) {
   const [unread,setUnread]=useState(false)
   const items=state.events.filter(event=>event.kind!=='edit'&&(!unread||!event.read))
   return <section className="simple-view"><h1>Inbox</h1>
-    <p>Simulated notifications in this browser.</p>
+    <p><span className="simulation"><Bell size={13} aria-hidden="true"/>Simulated notifications</span></p>
     <label className="check-label"><input type="checkbox" checked={unread} onChange={event=>setUnread(event.target.checked)}/>Unread only</label>
     {!items.length&&<p>No notifications in this view.</p>}
     <ol className="inbox">{items.map(event=><li key={event.id}>
@@ -83,24 +98,19 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
     drafts.delete(task.id)
     commit({...state,tasks:{...state.tasks,[task.id]:next}},'Task message saved in this browser.')
   }
-  function download() {
-    const url = URL.createObjectURL(new Blob(['CN-01 synthetic reference\n'+task.text+'\n'],{type:'text/plain'}))
-    const link=document.createElement('a')
-    link.href=url;link.download='synthetic-task-reference.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-  }
   return <aside className="drawer" aria-label="Task details" onKeyDown={event=>{if(event.key==='Escape')close()}}>
-    <header><span className="eyebrow">{workspaceName(task.workspace)}</span><button ref={closeButton} type="button" aria-label="Close task details" onClick={close}>×</button></header>
+    <header><span className="eyebrow">{workspaceName(task.workspace)}</span><button ref={closeButton} type="button" aria-label="Close task details" onClick={close}><X size={18} aria-hidden="true"/></button></header>
     <h2>{task.text}</h2>
     <div className="tabs" aria-label="Task detail sections">{['Discussion','Files','Details','History'].map(name=>
       <button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
     {tab==='Discussion'&&<>
-      <h3>Task discussion <small>Simulated</small></h3>
+      <h3>Task discussion <small className="simulation">Simulated</small></h3>
       {task.workspace&&<button type="button" onClick={()=>workspace(task.workspace)}>Open workspace</button>}
       <Messages messages={task.discussion} open={open}/>
       <form className="discussion-form" onSubmit={event=>{event.preventDefault();send(drafts.get(task.id)||'')}}>
         <textarea aria-label="Task discussion message" placeholder="Write a reply…" value={drafts.get(task.id)||''}
           onChange={event=>{drafts.set(task.id,event.target.value);redraw(value=>value+1)}} required/>
-        <button type="submit" className="primary">Send reply</button>
+        <button type="submit" className="primary"><Send size={15} aria-hidden="true"/>Send reply</button>
       </form>
       <details className="accountability"><summary>Follow-up, escalation or review</summary>
         <form className="discussion-form" onSubmit={event=>{
@@ -121,7 +131,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
         </form>
       </details>
     </>}
-    {tab==='Files'&&<><h3>Files</h3><p>Sample evidence for this synthetic action.</p><button type="button" onClick={download}>Download sample reference</button></>}
+    {tab==='Files'&&<><h3>Files</h3><SampleFile task={task}/></>}
     {tab==='Details'&&<><dl>
       <dt>Task ID</dt><dd>{task.id}</dd><dt>Owner</dt><dd>{task.owner}</dd>
       <dt>Requested by</dt><dd>{task.requester}</dd><dt>Status</dt><dd>{status(state.tasks,task)}</dd>
