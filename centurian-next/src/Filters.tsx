@@ -1,0 +1,24 @@
+import { departments, emptyFilter, people, scopes, workspaces, type Filter, type Scope } from './model'
+
+export function Filters({ value, update, scope, onScope }: {
+  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void
+}) {
+  const choices: [keyof Filter, string, [string, string][]][] = [
+    ['person', 'Person', people.map(person => [person, person])],
+    ['workspace', 'Workspace', [...workspaces.map(item => [item.id, item.name] as [string, string]), ['standalone', 'Standalone']]],
+    ['department', 'Department', departments.map(text => [text, text])],
+    ['status', 'Status', [['Open', 'Open'], ['Complete', 'Complete']]],
+    ['deadline', 'Deadline', [['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['undated', 'Undated']]]
+  ]
+  return <div className="filters">
+    {scope && <label>Scope<select aria-label="Scope" value={scope} onChange={event => onScope?.(event.target.value as Scope)}>
+      {scopes.map(item => <option key={item}>{item}</option>)}</select></label>}
+    {choices.map(([key, label, options]) => <label key={key}>{label}<select aria-label={label} value={value[key]}
+      onChange={event => update({ ...value, [key]: event.target.value })}>
+      <option value="">Any</option>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select></label>)}
+    <label className="search">Search<input type="search" aria-label="Search" value={value.search} placeholder="Task or job"
+      onChange={event => update({ ...value, search: event.target.value })}/></label>
+    <button className="quiet" type="button" onClick={() => update(emptyFilter())}>Clear filters</button>
+  </div>
+}

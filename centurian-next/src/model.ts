@@ -1,0 +1,140 @@
+export type Person = 'Me' | 'Alex Morgan' | 'Sam Taylor' | 'Unallocated'
+export type Scope = 'My Work' | 'Team' | 'My Requests' | 'Unallocated'
+export type Status = 'Open' | 'Complete'
+export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string }
+export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
+export type Message = { id: string; author: string; text: string; task?: string }
+export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; parent?: string; programme?: boolean; discussion: Message[] }
+export type Rect = { x: number; y: number; w: number; h: number }
+export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean }
+export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[] }
+export const people: Person[] = ['Me', 'Alex Morgan', 'Sam Taylor', 'Unallocated']
+export const scopes: Scope[] = ['My Work', 'Team', 'My Requests', 'Unallocated']
+export const workspaces = [{ id: 'harbour', name: 'Harbour Retail', detail: 'Leeds · HR-014' }, { id: 'ridge', name: 'Ridge Offices', detail: 'Bristol · RO-021' }]
+export const departments = ['General', 'Estimating', 'Projects', 'Procurement']
+export const emptyFilter = (): Filter => ({ person: '', workspace: '', department: '', status: '', deadline: '', search: '' })
+export const id = () => globalThis.crypto.randomUUID()
+export const workspaceName = (workspace: string) => workspaces.find(item => item.id === workspace)?.name || 'Standalone'
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
+
+export function descendants(tasks: State['tasks'], root: string) {
+  const found = new Set([root])
+  const children = new Map<string, string[]>()
+  for (const task of Object.values(tasks)) {
+    if (!task.parent) continue
+    const list = children.get(task.parent) || []
+    list.push(task.id)
+    children.set(task.parent, list)
+  }
+  const queue = [root]
+  for (const parent of queue) for (const child of children.get(parent) || []) {
+    if (found.has(child)) continue
+    found.add(child)
+    queue.push(child)
+  }
+  return found
+}
+
+export function progress(tasks: State['tasks'], task: string) {
+  const branch = descendants(tasks, task)
+  branch.delete(task)
+  const parents = new Set([...branch].map(child => tasks[child]?.parent))
+  const leaves = [...branch].filter(child => !parents.has(child))
+  return { total: leaves.length, complete: leaves.filter(child => tasks[child].done).length }
+}
+
+export function status(tasks: State['tasks'], task: Task): Status {
+  const count = progress(tasks, task.id)
+  return (count.total ? count.complete === count.total : task.done) ? 'Complete' : 'Open'
+}
+
+export function matches(state: State, task: Task, filter: Filter) {
+  return (!filter.person || task.owner === filter.person)
+    && (!filter.workspace || (filter.workspace === 'standalone' ? !task.workspace : task.workspace === filter.workspace))
+    && (!filter.department || task.department === filter.department)
+    && (!filter.status || status(state.tasks, task) === filter.status)
+    && (!filter.deadline || (filter.deadline === 'undated' ? !task.due :
+      !!task.due && (filter.deadline === 'overdue' ? task.due < today() && status(state.tasks, task) === 'Open' : task.due >= today())))
+    && (!filter.search || [task.text, workspaceName(task.workspace), task.owner, task.department]
+      .join(' ').toLowerCase().includes(filter.search.trim().toLowerCase()))
+}
+
+export function inScope(task: Task, scope: Scope) {
+  if (scope === 'Team') return true
+  if (scope === 'My Requests') return task.requester === 'Me' && task.owner !== 'Me' && task.owner !== 'Unallocated'
+  return task.owner === (scope === 'Unallocated' ? 'Unallocated' : 'Me')
+}
+
+export function taskTree(state: State, pad: Pad) {
+  const tasks = Object.values(state.tasks)
+  const orderedIds = new Set<string>(pad.references)
+  if (pad.mode === 'manual') for (const ref of pad.references) for (const child of descendants(state.tasks, ref)) orderedIds.add(child)
+  else for (const task of tasks) if (matches(state, task, pad.filter)) orderedIds.add(task.id)
+  const matched = new Set([...orderedIds].filter(key => {
+    const task = state.tasks[key]
+    return task && inScope(task, state.scope) && matches(state, task, state.filters)
+  }))
+  const included = new Set(matched)
+  for (const key of matched) {
+    let parent = state.tasks[key].parent
+    while (parent && state.tasks[parent] && !included.has(parent)) {
+      included.add(parent)
+      parent = state.tasks[parent].parent
+    }
+  }
+  const order = [...new Set([...orderedIds, ...included])].filter(key => included.has(key) && !!state.tasks[key])
+  const children = new Map<string | undefined, string[]>()
+  for (const key of order) {
+    const parent = state.tasks[key].parent
+    const group = parent && included.has(parent) ? parent : undefined
+    const list = children.get(group) || []
+    list.push(key)
+    children.set(group, list)
+  }
+  return { matched, children }
+}
+
+export type Destination = { pad: string; before?: string; after?: string; parent?: string }
+export type Result = { state: State; message: string }
+
+export function arrange(state: State, taskId: string, sourceId: string, destination: Destination, mode: 'move' | 'link'): Result {
+  const source = state.pads.find(pad => pad.id === sourceId)
+  const target = state.pads.find(pad => pad.id === destination.pad)
+  const task = state.tasks[taskId]
+  if (!target || !source || !task) return { state, message: 'That action or notepad is unavailable.' }
+  if (destination.parent) {
+    if (sourceId !== destination.pad) return { state, message: 'Move or link the action first. Then change its parent within that notepad.' }
+    return reparent(state, taskId, destination.parent)
+  }
+  if (target.mode === 'automatic') return { state, message: 'This notepad uses filters. Change the action’s details explicitly to make it match.' }
+  if (source.mode === 'automatic' && mode === 'move') return { state, message: 'This view uses filters. Choose Link to add the action to a manual notepad.' }
+  if (destination.before === taskId || destination.after === taskId) return { state, message: 'Action stayed in place.' }
+  if (sourceId !== target.id && mode === 'move' && !source.references.includes(taskId)) {
+    return { state, message: 'This child is shown through its master. Choose Link to add a separate reference elsewhere.' }
+  }
+  const references = target.references.filter(key => key !== taskId)
+  const neighbour = destination.before || destination.after
+  // Materialise a visible sibling in the reference order when it was inherited through a master.
+  if (neighbour && !references.includes(neighbour) && state.tasks[neighbour]) references.push(neighbour)
+  const neighbourIndex = neighbour ? references.indexOf(neighbour) : -1
+  references.splice(neighbourIndex < 0 ? references.length : neighbourIndex + (destination.after ? 1 : 0), 0, taskId)
+  const pads = state.pads.map(pad => pad.id === target.id ? { ...pad, references } :
+    pad.id === sourceId && mode === 'move' ? { ...pad, references: pad.references.filter(key => key !== taskId) } : pad)
+  return { state: { ...state, pads }, message: sourceId === target.id ? 'Action reordered.' : mode === 'link' ? 'Linked the same action.' : 'Action moved.' }
+}
+
+export function reparent(state: State, taskId: string, parent?: string): Result {
+  const task = state.tasks[taskId]
+  if (!task || (parent && !state.tasks[parent])) return { state, message: 'Task unavailable.' }
+  if (parent && descendants(state.tasks, taskId).has(parent)) return { state, message: 'A task cannot be nested beneath itself or its descendants.' }
+  if (task.parent === parent) return { state, message: 'Hierarchy stayed the same.' }
+  return { state: editTask(state, taskId, { parent }, 'edit', parent ? 'Changed master task' : 'Moved out of master task'),
+    message: parent ? 'Nested under ' + state.tasks[parent].text + '.' : 'Action outdented.' }
+}
+
+export function editTask(state: State, taskId: string, values: Partial<Task>, kind: Event['kind'], text: string): State {
+  const task = state.tasks[taskId]
+  if (!task) return state
+  return { ...state, tasks: { ...state.tasks, [taskId]: { ...task, ...values } },
+    events: [{ id: id(), task: taskId, at: new Date().toISOString(), kind, text }, ...state.events] }
+}

@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { Filters } from './Filters'
+import { TaskRows, type RowActions } from './TaskRows'
+import { constrain, deskHeight, usePadGesture, useTaskGesture } from './gestures'
+import { emptyFilter, id, taskTree, type Destination, type Pad, type Rect, type State } from './model'
+
+type DeskProps = {
+  state: State; mobile: boolean; setState: (state: State) => void
+  commit: (state: State, message: string) => void
+  capture: (pad: Pad, lines: string[], parent?: string) => { remainder: string; outside?: string }
+  actions: Omit<RowActions, 'child' | 'drag'>
+  message: (text: string) => void
+}
+
+export function layoutFor(pad: Pad, index: number, mobile: boolean, width: number): Rect {
+  const existing = mobile ? pad.mobile || { x: 0, y: 12 + index * 360, w: Math.max(250, width - 12), h: 338 } : pad.desktop
+  return constrain(existing, width)
+}
+
+export function Desk({ state, mobile, setState, commit, capture, actions, message }: DeskProps) {
+  const desk = useRef<HTMLDivElement>(null)
+  const name = useRef<HTMLInputElement>(null)
+  const fields = useRef(new Map<string, HTMLTextAreaElement>())
+  const pending = useRef('')
+  const [width, setWidth] = useState(980)
+  const [dragMode, setDragMode] = useState<'move' | 'link'>('move')
+  const [childFor, setChildFor] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [savedOutside, setSavedOutside] = useState<Record<string,string|undefined>>({})
+  const geometry = usePadGesture()
+  const movement = useTaskGesture(() => message('Drag cancelled.'))
+  useEffect(() => {
+    const surface = desk.current
+    if (!surface) return
+    const resize = new ResizeObserver(() => setWidth(surface.clientWidth))
+    resize.observe(surface)
+    return () => resize.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!pending.current) return
+    const field = fields.current.get(pending.current)
+    if (field) { field.focus({ preventScroll: true }); field.scrollIntoView({ block: 'nearest' }); pending.current = '' }
+  }, [state.pads])
+
+  function update(pad: Pad, changes: Partial<Pad>, label: string) {
+    commit({ ...state, pads: state.pads.map(item => item.id === pad.id ? { ...item, ...changes } : item) }, label)
+  }
+  function place(pad: Pad, rect: Rect) {
+    update(pad, { [mobile ? 'mobile' : 'desktop']: rect, z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }, 'Notepad layout saved.')
+  }
+  function create(label: string) {
+    const padId = id()
+    const scroll = desk.current?.parentElement
+    const top = scroll?.scrollTop || 0
+    const x = mobile ? 0 : Math.min(state.pads.length * 35 + 25, width - 360)
+    const y = Math.min(deskHeight - 380, top + 22 + (state.pads.length % 5) * 25)
+    const desktop = constrain({ x, y, w: 365, h: 310 }, width)
+    const pad: Pad = { id: padId, name: label, mode: 'manual', references: [], filter: emptyFilter(),
+      desktop, ...(mobile ? { mobile: { ...desktop, w: width - 12 } } : {}), collapsed: false,
+      z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }
+    pending.current = padId
+    commit({ ...state, pads: [...state.pads, pad], focus: undefined }, 'Notepad created.')
+  }
+  const stacking=[...state.pads].sort((a,b)=>a.z-b.z).map(pad=>pad.id)
+  return <>
+    <div className="desk-tools">
+      <form onSubmit={event => {
+        event.preventDefault()
+        const label = name.current?.value.trim()
+        if (!label) return
+        create(label)
+        if (name.current) name.current.value = ''
+      }}>
+        <input ref={name} aria-label="New notepad name" placeholder="Name a notepad…" maxLength={60} required/>
+        <button type="submit" className="primary">New notepad</button>
+      </form>
+      <div className="desk-actions">
+        {state.focus && <button type="button" onClick={() => setState({ ...state, focus: undefined })}>Restore desk</button>}
+        <label>When dragging to another pad <select aria-label="Drag mode" value={dragMode}
+          onChange={event => setDragMode(event.target.value as 'move' | 'link')}><option value="move">Move</option><option value="link">Link same task</option></select></label>
+      </div>
+    </div>
+    <details className="filter-bar" open>
+      <summary>Work filters</summary><Filters value={state.filters} update={filters => setState({ ...state, filters })}
+        scope={state.scope} onScope={scope => setState({ ...state, scope })}/>
+    </details>
+    <div className="desk-scroll" aria-label="Notebook desk">
+      <div className={'desk'+(state.focus?' focused':'')} ref={desk}>
+        {!state.pads.length && <p className="empty-desk">Name a notepad above to start writing.</p>}
+        {state.pads.map((pad, index) => {
+          if (state.focus && state.focus !== pad.id) return null
+          const initial = layoutFor(pad, index, mobile, width)
+          const rect = geometry.live?.pad === pad.id ? geometry.live.rect : initial
+          const tree = taskTree(state, pad)
+          const rowActions: RowActions = {
+            ...actions,
+            child: task => { setChildFor({ ...childFor, [pad.id]: task }); fields.current.get(pad.id)?.focus() },
+            drag: (event, task, source) => movement.start(event, task.text, dragMode,
+              (destination: Destination, mode) => actions.arrange(task.id, source.id, destination, mode))
+          }
+          const begin = (event: PointerEvent<HTMLElement>, type: string) => {
+            if (!state.focus && desk.current) geometry.start(event, pad.id, initial, desk.current, type, rect => place(pad, rect))
+          }
+          const keyboardMove = (event: React.KeyboardEvent, resize = false) => {
+            const deltas: Record<string, [number, number]> = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }
+            const delta = deltas[event.key]
+            if (!delta || state.focus) return
+            event.preventDefault()
+            const [x, y] = delta
+            place(pad, constrain(resize ? { ...initial, w: initial.w + x, h: initial.h + y }
+              : { ...initial, x: initial.x + x, y: initial.y + y }, width))
+          }
+          return <section key={pad.id} aria-label={pad.name} className={'notepad'+(pad.collapsed?' collapsed':'')}
+            data-pad={pad.id} style={{ left: rect.x, top: rect.y, width: rect.w, height: pad.collapsed ? 38 : rect.h,
+              zIndex: geometry.live?.pad===pad.id ? stacking.length+1 : stacking.indexOf(pad.id)+1 }}>
+            <header className="pad-header" onPointerDown={event => {
+              if (event.target instanceof Element && event.target.closest('input,button,summary')) return
+              begin(event, 'move')
+            }}>
+              <button type="button" className="pad-grip" aria-label={'Move notepad '+pad.name} title="Drag or use arrow keys"
+                onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyboardMove(event)}>⠿</button>
+              <input className="pad-title" key={pad.name} defaultValue={pad.name} maxLength={60} aria-label={'Rename '+pad.name}
+                onBlur={event => { const label=event.currentTarget.value.trim(); if (label && label!==pad.name) update(pad,{name:label},'Notepad renamed.');else event.currentTarget.value=pad.name }}
+                onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();if(event.key==='Escape'){event.currentTarget.value=pad.name;event.currentTarget.blur()}}}/>
+              <button type="button" className="glyph" aria-label={(pad.collapsed?'Restore ':'Minimise ')+pad.name}
+                onClick={() => update(pad,{collapsed:!pad.collapsed},pad.collapsed?'Notepad restored.':'Notepad minimised.')}>{pad.collapsed?'+':'−'}</button>
+              <button type="button" className="glyph" aria-label={(state.focus?'Restore desk from ':'Focus ')+pad.name}
+                onClick={() => setState({ ...state, focus: state.focus ? undefined : pad.id })}>⛶</button>
+              <details className="pad-settings">
+                <summary aria-label={'Notepad options for '+pad.name}>···</summary>
+                <div>
+                  <label>Membership<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
+                    <option value="manual">Manual</option><option value="automatic">Automatic filters</option></select></label>
+                  {pad.mode==='automatic'&&<Filters value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
+                  <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
+                    pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>
+                </div>
+              </details>
+            </header>
+            {!pad.collapsed && <>
+              <div className="pad-body" data-drop-pad={pad.id}>
+                <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag}/>
+                {!tree.matched.size&&<p className="empty-pad">{pad.references.length||pad.mode==='automatic'?'No matching actions.':'Write the first action below.'}</p>}
+              </div>
+              <form className="write-line" data-drop-pad={pad.id} onSubmit={event=>{
+                event.preventDefault()
+                const {remainder,outside}=capture(pad,(drafts[pad.id]||'').split(/\r?\n/),childFor[pad.id])
+                setSavedOutside({...savedOutside,[pad.id]:outside})
+                setDrafts({...drafts,[pad.id]:remainder})
+                if(!remainder)setChildFor({...childFor,[pad.id]:''})
+                fields.current.get(pad.id)?.focus()
+              }}>
+                {savedOutside[pad.id]&&<button type="button" className="child-mode" onClick={()=>actions.open(savedOutside[pad.id]!)}>Open action saved outside this view</button>}
+                {childFor[pad.id]&&<button type="button" className="child-mode" onClick={()=>setChildFor({...childFor,[pad.id]:''})}>
+                  Child of {state.tasks[childFor[pad.id]]?.text} ×</button>}
+                <textarea rows={1} ref={field=>{if(field)fields.current.set(pad.id,field);else fields.current.delete(pad.id)}}
+                  aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
+                  value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
+                  onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
+                <button type="submit" aria-label={'Add action in '+pad.name}>↵</button>
+              </form>
+              {!state.focus&&<>
+                <div className="resize-east" onPointerDown={event=>begin(event,'e')}/>
+                <div className="resize-south" onPointerDown={event=>begin(event,'s')}/>
+                <button type="button" className="resize" aria-label={'Resize '+pad.name} title="Drag or use arrow keys"
+                  onPointerDown={event=>begin(event,'es')} onKeyDown={event=>keyboardMove(event,true)}>◢</button>
+              </>}
+            </>}
+          </section>
+        })}
+      </div>
+    </div>
+    {movement.drag&&<>
+      <div className="drag-ghost" style={{left:movement.drag.x+14,top:movement.drag.y+15}}>{movement.drag.mode==='link'?'Link':'Move'} · {movement.drag.text}</div>
+      {movement.drag.hover&&<div className="insertion" style={{ left:movement.drag.hover.marker.x,top:movement.drag.hover.marker.y,
+        width:movement.drag.hover.marker.w,height:movement.drag.hover.marker.h }}/>}
+    </>}
+  </>
+}

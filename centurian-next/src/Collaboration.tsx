@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from 'react'
+import { departments, id, people, status, workspaces, workspaceName, type Event, type Message, type State, type Task } from './model'
+
+type Props = {state: State; open: (id: string) => void; commit: (state: State, message: string) => void}
+
+function Messages({ messages, open }: { messages: Message[]; open: Props['open'] }) {
+  return <ol className="messages">{messages.map(message =>
+    <li key={message.id}><strong>{message.author}</strong><p>{message.text}</p>
+      {message.task && <button type="button" onClick={() => open(message.task!)}>Open referenced action</button>}</li>)}</ol>
+}
+
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts}: Props & {
+  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>
+}) {
+  const [tab, setTab] = useState('Work')
+  const [reference, setReference] = useState('')
+  const [,setRevision] = useState(0)
+  const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
+  const chat = state.chats[workspace] || []
+  const descriptor = workspaces.find(item => item.id === workspace)
+  return <section className="simple-view">
+    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
+      {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
+    <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
+    <div className="tabs">{['Work','Chat'].map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
+    {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
+      <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
+      <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
+    </li>)}</ul>:<>
+      <h2>General chat <small>Simulated</small></h2><Messages messages={chat} open={open}/>
+      <form className="discussion-form" onSubmit={event=>{
+        event.preventDefault()
+        const text=drafts.get('workspace:'+workspace)?.trim()
+        if(!text)return
+        drafts.delete('workspace:'+workspace)
+        commit({...state,chats:{...state.chats,[workspace]:[...chat,{id:id(),author:'Me',text,task:reference||undefined}]}},'Workspace message saved in this browser.')
+        setReference('')
+      }}>
+        <textarea aria-label="Workspace message" value={drafts.get('workspace:'+workspace)||''}
+          onChange={event=>{drafts.set('workspace:'+workspace,event.target.value);setRevision(value=>value+1)}}/>
+        <label>Reference an action <select aria-label="Reference an action" value={reference} onChange={event=>setReference(event.target.value)}>
+          <option value="">No reference</option>{tasks.map(task=><option key={task.id} value={task.id}>{task.text}</option>)}</select></label>
+        <button className="primary" type="submit">Send</button>
+      </form>
+    </>}
+  </section>
+}
+
+export function Inbox({ state,open,commit }:Props) {
+  const [unread,setUnread]=useState(false)
+  const items=state.events.filter(event=>event.kind!=='edit'&&(!unread||!event.read))
+  return <section className="simple-view"><h1>Inbox</h1>
+    <p>Simulated notifications in this browser.</p>
+    <label className="check-label"><input type="checkbox" checked={unread} onChange={event=>setUnread(event.target.checked)}/>Unread only</label>
+    {!items.length&&<p>No notifications in this view.</p>}
+    <ol className="inbox">{items.map(event=><li key={event.id}>
+      <button type="button" onClick={()=>{
+        commit({...state,events:state.events.map(item=>item.id===event.id?{...item,read:true}:item)},'Notification opened.')
+        open(event.task)
+      }}>{event.read?'':'• '}{event.text} · {state.tasks[event.task]?.text}</button>
+      <time dateTime={event.at}>{new Date(event.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</time>
+    </li>)}</ol>
+  </section>
+}
+
+export function TaskDrawer({ task, state, open, commit, close, workspace, drafts }: Props & {
+ task:Task; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>
+}) {
+  const [tab,setTab]=useState('Discussion')
+  const [eventKind,setEventKind]=useState<Event['kind']>('follow-up')
+  const [recipient,setRecipient]=useState<Task['owner']>(task.owner==='Unallocated'?'Alex Morgan':task.owner)
+  const [reason,setReason]=useState('')
+  const [,redraw]=useState(0)
+  const closeButton=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    const previous=document.activeElement
+    closeButton.current?.focus()
+    return ()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})}
+  },[])
+  const send=(message:string)=>{
+    const text=message.trim();if(!text)return
+    const next={...task,discussion:[...task.discussion,{id:id(),author:'Me',text}]}
+    drafts.delete(task.id)
+    commit({...state,tasks:{...state.tasks,[task.id]:next}},'Task message saved in this browser.')
+  }
+  function download() {
+    const url = URL.createObjectURL(new Blob(['CN-01 synthetic reference\n'+task.text+'\n'],{type:'text/plain'}))
+    const link=document.createElement('a')
+    link.href=url;link.download='synthetic-task-reference.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <aside className="drawer" aria-label="Task details" onKeyDown={event=>{if(event.key==='Escape')close()}}>
+    <header><span className="eyebrow">{workspaceName(task.workspace)}</span><button ref={closeButton} type="button" aria-label="Close task details" onClick={close}>×</button></header>
+    <h2>{task.text}</h2>
+    <div className="tabs" aria-label="Task detail sections">{['Discussion','Files','Details','History'].map(name=>
+      <button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
+    {tab==='Discussion'&&<>
+      <h3>Task discussion <small>Simulated</small></h3>
+      {task.workspace&&<button type="button" onClick={()=>workspace(task.workspace)}>Open workspace</button>}
+      <Messages messages={task.discussion} open={open}/>
+      <form className="discussion-form" onSubmit={event=>{event.preventDefault();send(drafts.get(task.id)||'')}}>
+        <textarea aria-label="Task discussion message" placeholder="Write a reply…" value={drafts.get(task.id)||''}
+          onChange={event=>{drafts.set(task.id,event.target.value);redraw(value=>value+1)}} required/>
+        <button type="submit" className="primary">Send reply</button>
+      </form>
+      <details className="accountability"><summary>Follow-up, escalation or review</summary>
+        <form className="discussion-form" onSubmit={event=>{
+          event.preventDefault()
+          if(eventKind!=='follow-up'&&!reason.trim())return
+          const text=[eventKind+' for '+recipient,reason.trim()].filter(Boolean).join(' · ')
+          commit({...state,events:[{id:id(),task:task.id,text,at:new Date().toISOString(),kind:eventKind},...state.events]},
+            'Recorded in the simulated inbox.')
+          setReason('')
+        }}>
+          <label>Action<select aria-label="Action" value={eventKind} onChange={event=>setEventKind(event.target.value as Event['kind'])}>
+            <option value="follow-up">Follow up</option><option value="escalation">Escalate</option><option value="review">Request review</option>
+          </select></label>
+          <label>Recipient<select value={recipient} onChange={event=>setRecipient(event.target.value as Task['owner'])}>
+            {people.filter(person=>person!=='Unallocated').map(person=><option key={person}>{person}</option>)}</select></label>
+          <label>Reason<input required={eventKind!=='follow-up'} value={reason} onChange={event=>setReason(event.target.value)}/></label>
+          <button type="submit">Record simulated request</button>
+        </form>
+      </details>
+    </>}
+    {tab==='Files'&&<><h3>Files</h3><p>Sample evidence for this synthetic action.</p><button type="button" onClick={download}>Download sample reference</button></>}
+    {tab==='Details'&&<><dl>
+      <dt>Task ID</dt><dd>{task.id}</dd><dt>Owner</dt><dd>{task.owner}</dd>
+      <dt>Requested by</dt><dd>{task.requester}</dd><dt>Status</dt><dd>{status(state.tasks,task)}</dd>
+      <dt>Deadline</dt><dd>{task.due||'Undated'}{task.programme?' · Programme controlled':''}</dd>
+      <dt>Master</dt><dd>{task.parent?state.tasks[task.parent]?.text||'Unavailable':'None'}</dd>
+    </dl><label>Department <select value={task.department} onChange={event=>{
+      const department=event.target.value
+      commit({...state,tasks:{...state.tasks,[task.id]:{...task,department}},
+        events:[{id:id(),task:task.id,kind:'edit',text:'Changed department',at:new Date().toISOString()},...state.events]},'Department saved.')
+    }}>{departments.map(name=><option key={name}>{name}</option>)}</select></label></>}
+    {tab==='History'&&<><h3>History</h3><ol className="messages">{state.events.filter(event=>event.task===task.id).map(event=><li key={event.id}>
+      <span>{event.text}</span><time dateTime={event.at}>{new Date(event.at).toLocaleString('en-GB')}</time></li>)}</ol></>}
+  </aside>
+}

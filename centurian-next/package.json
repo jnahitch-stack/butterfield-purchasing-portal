@@ -1,0 +1,14 @@
+{
+  "name": "centurian-next",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build --base=./",
+    "preview": "vite preview",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {"react": "19.2.4", "react-dom": "19.2.4"},
+  "devDependencies": {"@types/react": "19.2.14", "@types/react-dom": "19.2.3", "playwright-core": "1.65.1", "typescript": "5.9.3", "vite": "7.3.1"}
+}
