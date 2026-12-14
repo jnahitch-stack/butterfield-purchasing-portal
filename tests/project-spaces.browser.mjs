@@ -176,6 +176,9 @@ try {
   const exactButton = name => page.getByRole('button',{name,exact:true});
   const waitText = text => page.getByText(text,{exact:true}).first().waitFor();
   await page.getByRole('heading',{name:'My Work',exact:true}).waitFor();
+  const legacySummary=page.locator('.quick-task summary').filter({hasText:'Existing drawing task'});
+  assert.equal(await legacySummary.locator('.quick-task-job').textContent(),' · Old label');
+  assert.equal(await legacySummary.locator('..').getAttribute('open'),null);
   const capture=page.getByRole('textbox',{name:'Task text',exact:true});
   await capture.fill('Order samples\nRetry this line');
   await capture.press('Enter');
@@ -198,6 +201,8 @@ try {
   assert.equal(await capture.inputValue(),'Draft survives workspace creation');
   await capture.press('Enter');
   await waitText('Draft survives workspace creation');
+  const linkedSummary=page.locator('.quick-task summary').filter({hasText:'Draft survives workspace creation'});
+  assert.equal(await linkedSummary.locator('.quick-task-job').textContent(),' · Synthetic workshop');
   const standalone=await page.evaluate(()=>window.fixture.data.tasks.find(t=>t.description==='Order samples'));
   assert.equal(standalone.due,null);
   assert.equal(standalone.status,'To do');

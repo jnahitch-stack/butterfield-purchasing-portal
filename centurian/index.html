@@ -55,6 +55,7 @@ main{margin-left:165px;background:#f6f5f3}h2{font-size:25px}h3{font-size:17px}
 .quick-task-line{display:flex;gap:.65rem;align-items:flex-start}
 .quick-task-line>input{flex:none;width:1.3rem;height:1.3rem;margin:.12rem 0 0}
 .quick-task-details{min-width:0;flex:1}.quick-task-details summary{overflow-wrap:anywhere}
+.quick-task-job{color:#45566a;font-size:.88em;margin-inline-start:.55em}
 .quick-task-details .quick-task{margin-left:.5rem}
 .workspace-choice{display:flex;gap:.25rem}.workspace-choice .space-entry{flex:1;min-width:0}
 .quick-task label,.capture-options label{display:grid;gap:.2rem}
@@ -326,11 +327,15 @@ function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
     if(details.open){quickExpanded.add(task.id);mountDetails();}
     else quickExpanded.delete(task.id);
   };
-  const summary=makeEl('summary',task.description);
+  const project=betaProjects.find(item=>item.id===task.project_id);
+  const job=[...new Set([projectContext(project),project?.reference?.trim()].filter(Boolean))].join(' · ')
+    || task.project?.trim() || 'Standalone';
+  const summary=makeEl('summary');
+  summary.append(makeEl('span',task.description),makeEl('span',' · '+job,'quick-task-job'));
   details.append(summary);
   function mountDetails(){
     if(details.children.length>1)return;
-    const meta=[task.project_id?taskProjectName(task):'',task.owner!==actor?taskOwnerName(task):'',task.due,
+    const meta=[task.owner!==actor?taskOwnerName(task):'',task.due,
       task.follows_programme&&task.activity_id?'Programme deadline':''].filter(Boolean);
     if(meta.length)details.append(makeEl('p',meta.join(' · '),'muted'));
     const controls=makeEl('div',undefined,'quickadd');
