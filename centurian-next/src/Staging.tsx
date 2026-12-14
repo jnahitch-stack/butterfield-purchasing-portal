@@ -154,14 +154,16 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
     operation.current++;setRegister(undefined)
     if(client)await client.auth.signOut({scope:'local'}).catch(()=>{})
   }
+  if(desk&&register&&client)return <ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
+    reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}
+    status={notice} refresh={refresh} logout={logout} busy={busy}/>
   return <>
     <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{live?'Work Management':desk?'Connected staging desk':'Read-only staging'}</strong></header>
     <main className={desk&&register?'connected-main':'staging-main'}>
       <h1>{live?'Task notebook':'Staging task notebook'}</h1>
       {setup?<p role="status">{setup}</p>:register?<>
         <div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button></div>
-        {desk&&client?<ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
-          reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}/>:<RegisterView register={register}/>}
+        <RegisterView register={register}/>
       </>:invite?<form className="staging-login" onSubmit={activate}>
         <h2>Activate your account</h2>
         <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} required/></label>

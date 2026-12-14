@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedWorkspaces } from './ConnectedCollaboration'
+import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
 import { Desk } from './Desk'
 import { arrange, emptyFilter, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, updateRegisteredTask } from './taskGateway'
@@ -18,15 +19,25 @@ function readLayout(key:string):Pad[]{
   return [standardPad]
 }
 
-export default function ConnectedDesk({db,origin,register,reload,notice}:{db:SupabaseClient;origin:string;register:Register;
-  reload:()=>Promise<void>;notice:(message:string)=>void}){
+export default function ConnectedDesk({db,origin,register,reload,notice,status,refresh,logout,busy}:{db:SupabaseClient;origin:string;register:Register;
+  reload:()=>Promise<void>;notice:(message:string)=>void;status:string;refresh:()=>void;logout:()=>void;busy:boolean}){
   const key=layoutKey(origin,register.email)
   const [pads,setPads]=useState(()=>readLayout(key))
   const [scope,setScope]=useState<State['scope']>('My Work')
   const [filters,setFilters]=useState(emptyFilter)
   const [focus,setFocus]=useState<string>()
   const [folded,setFolded]=useState<string[]>([])
-  const [selected,setSelected]=useState('')
+  const {route,navigate}=useNavigation()
+  const [selected,setSelected]=useState(route.task)
+  const [space,setSpace]=useState(route.space)
+  const [unread,setUnread]=useState(0)
+  useEffect(()=>{if(route.task)setSelected(route.task)},[route.task])
+  useEffect(()=>{if(route.space)setSpace(route.space)},[route.space])
+  function view(view:View){
+    navigate(view,view==='Workspaces'?{space}:undefined)
+  }
+  function openTask(task:string){setSelected(task);navigate(route.view,{task,space:route.space,message:route.message})}
+  function openMessage(space:string,message:string){setSpace(space);navigate('Workspaces',{space,message})}
   const [mobile,setMobile]=useState(matchMedia('(max-width: 680px)').matches)
   const write=useRef(false)
   const retry=useRef(new Map<string,{id:string;line:string}[]>())
@@ -114,12 +125,21 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
       return {remainder:failed.map(entry=>entry.line).join('\n')}
     }finally{write.current=false}
   }
-  return <>
-    <details><summary>Workspaces</summary><ConnectedWorkspaces db={db} email={register.email}/></details>
-    <details><summary>Inbox</summary><ConnectedInbox db={db} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))} openTask={setSelected}/></details>
+  return <ApplicationShell view={route.view} navigate={view} identity={register.email} search={filters.search}
+    setSearch={search=>{setFilters(current=>({...current,search}));view('My Work')}} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
+    controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button></div>}>
+    <div className="workspace-view" hidden={route.view!=='Workspaces'}>
+      <ConnectedWorkspaces db={db} email={register.email} selected={space} messageId={route.message}
+        choose={id=>{setSpace(id);navigate('Workspaces',{space:id})}} state={state} openTask={openTask} capture={capture} reload={reload}/>
+    </div>
+    <div className="inbox-view" hidden={route.view!=='Inbox'}>
+      <ConnectedInbox db={db} email={register.email} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
+        openTask={openTask} openMessage={openMessage} onUnread={setUnread}/>
+    </div>
+    <div hidden={route.view!=='My Work'} className="desk-view">
     <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{storeLayout(next);notice(text)}}
       capture={capture} message={notice} actions={{
-        update,open:setSelected,nest:()=>notice('Changing the parent of an existing task is not enabled. Add a child to create a new linked action.'),
+        update,open:openTask,nest:()=>notice('Changing the parent of an existing task is not enabled. Add a child to create a new linked action.'),
         arrange:(task,source,target,mode)=>{
           if(target.parent){notice('Changing the parent of an existing task is not enabled.');return}
           const result=arrange(state,task,source,target,mode);storeLayout(result.state);notice(result.message)
@@ -127,12 +147,14 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
         remove:(task,pad)=>setPads(current=>current.map(item=>item.id===pad?{...item,references:item.references.filter(ref=>ref!==task)}:item)),
         fold:(task,pad)=>{const fold=pad+':'+task;setFolded(current=>current.includes(fold)?current.filter(item=>item!==fold):[...current,fold])}
       }}/>
-    {canonical&&<aside className="drawer" aria-label="Task details">
-      <button type="button" onClick={()=>setSelected('')}>Close task details</button>
+    </div>
+    {route.task&&!canonical&&<p role="status">This task is unavailable or you do not have access.</p>}
+    {canonical&&<aside hidden={!route.task} className="drawer" aria-label="Task details">
+      <button type="button" onClick={()=>navigate(route.view,{space:route.space,message:route.message})}>Close task details</button>
       <h2>{canonical.description}</h2><p>{canonical.projectLabel} · {canonical.ownerLabel}</p>
       <p>{canonical.status} · {canonical.priority}{canonical.due?' · '+canonical.due:''}</p>
       <p>Task ID: {canonical.id}</p>
       <ConnectedDiscussion key={canonical.id} db={db} email={register.email} kind="task" target={canonical.id}/>
     </aside>}
-  </>
+  </ApplicationShell>
 }

@@ -393,10 +393,12 @@ try {
   const spaceUploads=[]
   const taskUploads=[]
   let chatFiles=[]
+  let mentionRead=null
+  const historicalMention={id:'mention-one',body:'Can you check the programme?',author:'colleague@example.butterfieldsigns.co.uk',created_at:'2026-12-14T07:00:00Z',reply_to:null}
   await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
   await page.route(remote+'/**',async route=>{
     const request=route.request(),parsed=new URL(request.url())
-    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, HEAD, POST, OPTIONS'}
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, HEAD, POST, PATCH, OPTIONS'}
     if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
     calls.push([request.method(),parsed.pathname])
     const {pathname,searchParams}=parsed
@@ -405,9 +407,23 @@ try {
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
     if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'}]})
+    if(pathname==='/rest/v1/centurian_chat_mentions'){
+      if(request.method()==='PATCH'){
+        assert.equal(searchParams.get('recipient'),'eq.'+staff)
+        assert.equal(searchParams.get('message_id'),'eq.mention-one')
+        mentionRead=request.postDataJSON().read_at
+        return route.fulfill({headers,status:204})
+      }
+      return route.fulfill({headers,json:[{message_id:historicalMention.id,space_id:'space-one',
+        author:historicalMention.author,created_at:historicalMention.created_at,read_at:mentionRead}]})
+    }
+    if(pathname==='/rest/v1/task_notifications')return route.fulfill({headers,json:[
+      {id:'allocation-one',task_id:'child',created_at:'2026-12-14T08:00:00Z',read_at:null}
+    ]})
     if(pathname==='/rest/v1/centurian_messages'){
       if(searchParams.has('task_id'))return route.fulfill({headers,json:[]})
       assert.equal(searchParams.get('space_id'),'eq.space-one')
+      if(searchParams.get('id')==='eq.mention-one')return route.fulfill({headers,json:historicalMention})
       return route.fulfill({headers,json:[...chat].reverse()})
     }
     if(pathname==='/rest/v1/centurian_project_files')return route.fulfill({headers,json:chatFiles})
@@ -478,7 +494,7 @@ try {
     }
     return route.fulfill({headers,json:[]})
   })
-  await page.goto(url+'/?mode=staging')
+  await page.goto(url+'/?mode=register-audit')
   async function signIn(){
     await page.getByLabel('Email',{exact:true}).fill(staff)
     await page.getByLabel('Password',{exact:true}).fill('synthetic-staging-password')
@@ -514,11 +530,29 @@ try {
   await input.press('Enter')
   await notebook.getByRole('button',{name:'Edit Canonical captured task'}).waitFor()
   assert.equal(captured.length,1)
-  await page.getByText('Workspaces',{exact:true}).click()
+  const primary=page.getByRole('navigation',{name:'Primary'})
+  assert.deepEqual(await primary.getByRole('button').allTextContents(),['My Work','Workspaces','Inbox'])
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  assert.equal(new URL(page.url()).searchParams.get('view'),'workspaces')
+  assert.equal(await notebook.isVisible(),false)
   await page.getByRole('region',{name:'Workspaces',exact:true}).getByRole('combobox').selectOption({label:'Existing workspace'})
+  await page.getByRole('button',{name:'Chat',exact:true}).click()
   const discussion=page.getByRole('region',{name:'Workspace chat'})
   const draft=discussion.getByRole('textbox',{name:'Message',exact:true})
   await draft.fill('Check the quote')
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  assert.equal(new URL(page.url()).searchParams.get('view'),'inbox')
+  const mention=page.getByRole('listitem').filter({hasText:'Workspace mention from'})
+  await mention.getByRole('button',{name:/Workspace mention/}).click()
+  await page.getByText(historicalMention.body,{exact:true}).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('message'),'mention-one')
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  await mention.getByRole('button',{name:'Mark read'}).click()
+  await mention.waitFor({state:'hidden'})
+  await page.getByRole('button',{name:'Notifications · 1 unread'}).waitFor()
+  assert.ok(mentionRead)
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  assert.equal(await draft.inputValue(),'Check the quote')
   await discussion.getByLabel('Attach files').setInputFiles({name:'quote.pdf',mimeType:'application/pdf',buffer:Buffer.from('quote')})
   await discussion.getByRole('button',{name:'Send message'}).click()
   await discussion.getByRole('alert').getByText('Could not confirm the upload. Your files are still selected.').waitFor()
@@ -529,11 +563,29 @@ try {
   assert.equal(spaceUploads.length,1)
   assert.equal(chat.length,1)
   assert.equal(await draft.inputValue(),'')
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-workspaces-desktop.png')})
+    await page.setViewportSize({width:390,height:844})
+    await page.screenshot({path:resolve(output,'connected-workspaces-mobile.png')})
+  }
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-inbox-'+(page.viewportSize().width===390?'mobile':'desktop')+'.png')})
+    await page.setViewportSize({width:1280,height:900})
+    await page.screenshot({path:resolve(output,'connected-inbox-desktop.png')})
+  }
+  await primary.getByRole('button',{name:'My Work',exact:true}).click()
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-my-work-desktop.png')})
+    await page.setViewportSize({width:390,height:844})
+    await page.screenshot({path:resolve(output,'connected-my-work-mobile.png')})
+    await page.setViewportSize({width:1280,height:900})
+  }
   await notebook.getByRole('button',{name:'Open details for Original child'}).click()
   const attachments=page.getByRole('region',{name:'Task attachments'})
   await attachments.getByLabel('Attach files').setInputFiles({name:'proof.txt',mimeType:'text/plain',buffer:Buffer.from('proof')})
   await attachments.getByRole('button',{name:'Upload files'}).click()
-  await attachments.getByRole('button',{name:'proof.txt'}).waitFor()
+  await attachments.getByRole('button',{name:'proof.txt',exact:true}).waitFor()
   assert.equal(taskUploads.length,1)
   assert.equal(await state(page),null)
   await page.close()

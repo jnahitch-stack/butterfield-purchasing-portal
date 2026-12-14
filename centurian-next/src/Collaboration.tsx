@@ -1,4 +1,5 @@
 import { Bell, Download, FileText, Send, X } from 'lucide-react'
+import { WorkspaceTabs } from './ConnectedCollaboration'
 import { Avatar } from './Design'
 import { useEffect, useRef, useState } from 'react'
 import { departments, id, people, status, workspaces, workspaceName, type Event, type Message, type State, type Task } from './model'
@@ -27,7 +28,7 @@ function Messages({ messages, open }: { messages: Message[]; open: Props['open']
 export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts}: Props & {
   workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>
 }) {
-  const [tab, setTab] = useState('Work')
+  const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
   const [reference, setReference] = useState('')
   const [,setRevision] = useState(0)
   const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
@@ -37,7 +38,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
     <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
-    <div className="tabs">{['Work','Chat','Files'].map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>
+    <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
     {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
       <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
       <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
