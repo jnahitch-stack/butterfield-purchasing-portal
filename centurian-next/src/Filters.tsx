@@ -1,7 +1,7 @@
 import { departments, emptyFilter, people, scopes, workspaces, type Filter, type Scope } from './model'
 
-export function Filters({ value, update, scope, onScope }: {
-  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void
+export function Filters({ value, update, scope, onScope, showSearch=true }: {
+  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void; showSearch?:boolean
 }) {
   const choices: [keyof Filter, string, [string, string][]][] = [
     ['person', 'Person', people.map(person => [person, person])],
@@ -17,8 +17,8 @@ export function Filters({ value, update, scope, onScope }: {
       onChange={event => update({ ...value, [key]: event.target.value })}>
       <option value="">Any</option>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
     </select></label>)}
-    <label className="search">Search<input type="search" aria-label="Search" value={value.search} placeholder="Task or job"
-      onChange={event => update({ ...value, search: event.target.value })}/></label>
+    {showSearch&&<label className="search">Search<input type="search" aria-label="Search" value={value.search} placeholder="Task or job"
+      onChange={event => update({ ...value, search: event.target.value })}/></label>}
     <button className="quiet" type="button" onClick={() => update(emptyFilter())}>Clear filters</button>
   </div>
 }

@@ -1,4 +1,7 @@
 import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, MessageCircle, Plus } from 'lucide-react'
+import { Avatar, ChipPicker, Popover } from './Design'
+import { departmentStyle, priorities } from './design'
 import { people, progress, status, today, workspaces, workspaceName, type Destination, type Pad, type Person, type State, type Task } from './model'
 
 export type RowActions = {
@@ -26,29 +29,24 @@ function popupPosition(anchor: HTMLElement, idealHeight: number): CSSProperties 
 }
 
 function Owner({ task, update }: {task: Task; update: RowActions['update']}) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [position, setPosition] = useState<CSSProperties>()
-  const matches = people.filter(person => person.toLowerCase().includes(query.toLowerCase()))
-  const choose = (person: Person) => {
-    if (person !== task.owner) update(task, { owner: person }, 'Assigned to ' + person)
-    setOpen(false)
-  }
-  return <span className="owner-control" onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-  }}>
-    <button className="chip" type="button" aria-label={'Assign ' + task.text} aria-expanded={open}
-      onClick={event => { setPosition(popupPosition(event.currentTarget, 155)); setQuery(''); setOpen(!open) }}>{task.owner}</button>
-    {open && <span className="picker" style={position}>
-      <input autoFocus type="search" aria-label="Find a person" value={query} onChange={event => setQuery(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Escape') { const control=event.currentTarget.closest('.owner-control'); control?.querySelector('button')?.focus(); setOpen(false) }
-          if (event.key === 'Enter' && matches.length === 1) choose(matches[0])
-        }}/>
-      {matches.map(person => <button type="button" key={person} onClick={() => choose(person)}>{person}</button>)}
-      {!matches.length && <span>No matching people</span>}
-    </span>}
-  </span>
+  return <ChipPicker label={'Assign '+task.text} placeholder="Find a person"
+    value={task.owner} options={people.map(person=>({value:person,name:person,avatar:true}))}
+    trigger={<><Avatar name={task.owner}/>{task.owner}</>}
+    change={(person:Person)=>{if(person!==task.owner)update(task,{owner:person},'Assigned to '+person)}}/>
+}
+
+function DateChip({task,overdue,update}:{task:Task;overdue:boolean;update:RowActions['update']}) {
+  const formatted=task.due?new Date(task.due+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):''
+  if(task.programme)return <span className={'chip'+(overdue?' overdue':'')} title="Controlled by programme">
+    <CalendarDays size={12} aria-hidden="true"/>{overdue?'Overdue · ':''}{formatted||'Undated'} · Programme</span>
+  return <Popover label={'Due date for '+task.text} className={'chip'+(overdue?' overdue':!task.due?' add-chip':'')}
+    trigger={<>{task.due?<CalendarDays size={12} aria-hidden="true"/>:<Plus size={12} aria-hidden="true"/>}
+      {overdue?'Overdue · ':''}{formatted||'Date'}</>}>{close=><div className="date-picker">
+        <label>Deadline<input type="date" aria-label="Deadline date" defaultValue={task.due}
+          onChange={event=>update(task,{due:event.target.value},'Changed deadline')}/></label>
+        {task.due&&<button type="button" onClick={()=>{update(task,{due:''},'Removed deadline');close()}}>Clear date</button>}
+        <button type="button" className="primary" onClick={close}>Done</button>
+      </div>}</Popover>
 }
 
 function TaskText({ task, update }: { task: Task; update: RowActions['update'] }) {
@@ -114,6 +112,10 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
       const foldKey = pad.id + ':' + key
       const folded = state.folded.includes(foldKey)
       const previous = keys[index - 1], next = keys[index + 1]
+      const priority=task.priority||'Normal'
+      const completed=status(state.tasks,task)==='Complete'
+      const overdue=Boolean(task.due&&task.due<today()&&!completed)
+      const appearance=completed?'complete':priority.toLowerCase()
       const keyboard = (event: KeyboardEvent) => {
         if (!event.altKey) return
         if (event.key === 'ArrowRight' && previous) { event.preventDefault(); actions.nest(key, previous) }
@@ -123,32 +125,40 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
       }
       return [<div key={key} className={'task-branch' + (context ? ' context' : '')} data-task={key}
         style={{ '--depth': Math.min(4, depth) } as React.CSSProperties}>
+        <div className={'task-card'+(totals.total?' master':'')} data-appearance={appearance} style={departmentStyle(task.department)}>
         <div className="task-line" data-drop-pad={pad.id} data-drop-task={key}>
           {!context && <button type="button" className="grip" aria-label={'Drag ' + task.text}
             title="Drag; Alt+arrow to reorder or nest" onKeyDown={keyboard}
-            onPointerDown={event => actions.drag(event, task, pad)}>⠿</button>}
+            onPointerDown={event => actions.drag(event, task, pad)}><GripVertical size={15} aria-hidden="true"/></button>}
           {children.length > 0 && <button type="button" className="glyph" aria-label={'Toggle subtasks of ' + task.text}
-            aria-expanded={!folded} onClick={() => actions.fold(key, pad.id)}>{folded ? '▸' : '▾'}</button>}
+            aria-expanded={!folded} onClick={() => actions.fold(key, pad.id)}>{folded?<ChevronRight size={14}/>:<ChevronDown size={14}/>}</button>}
           {!context && !totals.total && <input className="check" type="checkbox" checked={task.done}
             aria-label={(task.done ? 'Reopen ' : 'Complete ') + task.text}
             onChange={event => actions.update(task, { done: event.target.checked }, event.target.checked ? 'Completed action' : 'Reopened action')}/>}
           {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update}/>}
           {!!totals.total && <span className="counter" aria-label={totals.complete + ' of ' + totals.total + ' subtasks complete'}>{totals.complete}/{totals.total}</span>}
           {!context && <button type="button" className="glyph discussion" aria-label={'Open details for ' + task.text}
-            onClick={() => actions.open(key)}>···{task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
+            onClick={() => actions.open(key)}><MessageCircle size={15} aria-hidden="true"/>{task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
         </div>
         {context ? <div className="task-meta">Master task context</div> : <div className="task-meta">
           <Owner task={task} update={actions.update}/>
-          <select className="chip workspace-chip" aria-label={'Workspace for ' + task.text} value={task.workspace}
-            onChange={event => actions.update(task, { workspace: event.target.value }, 'Changed workspace')}>
-            <option value="">Standalone</option>{workspaces.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-          </select>
-          {task.programme ? <span className="chip" title="Controlled by programme">{task.due || 'Undated'} · Programme</span> :
-            <input className={'chip date-chip'+(task.due && task.due < today() && status(state.tasks,task)==='Open'?' overdue':'')}
-              type="date" aria-label={'Due date for ' + task.text} value={task.due}
-              onChange={event => actions.update(task, { due: event.target.value }, 'Changed deadline')}/>}
+          <span className="chip department-chip" aria-label={'Department: '+task.department}><i/>{task.department}</span>
+          <ChipPicker label={'Workspace for '+task.text} placeholder="Find a workspace"
+            value={task.workspace} options={[{value:'',name:'Standalone'},...workspaces.map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
+            trigger={task.workspace?workspaceName(task.workspace):<><Plus size={12} aria-hidden="true"/>Workspace</>}
+            change={workspace=>actions.update(task,{workspace},'Changed workspace')}/>
+          <DateChip task={task} overdue={overdue} update={actions.update}/>
+          <Popover label={'Priority for '+task.text} className={'chip priority-chip '+appearance} trigger={<>
+            {!completed&&priority==='Urgent'&&<Flame size={14} aria-hidden="true"/>}{priority}
+          </>}>{close=><div className="picker-list">
+            {priorities.map(value=><button type="button" key={value} aria-pressed={value===priority}
+              className="picker-option" onClick={()=>{if(value!==priority)actions.update(task,{priority:value},'Changed priority to '+value);close()}}>
+              {value==='Urgent'&&<Flame size={14} aria-hidden="true"/>}{value}
+            </button>)}
+          </div>}</Popover>
           <RowMenu state={state} task={task} pad={pad} previous={previous} next={next} actions={actions}/>
         </div>}
+        </div>
         {dragging && <div className="drop-child" data-drop-pad={pad.id} data-drop-parent={key}>Drop to nest under {task.text}</div>}
         {!folded && group(key, depth + 1, new Set(seen).add(key))}
       </div>]

@@ -1,12 +1,14 @@
+import type { PadColour, Priority } from './design'
+
 export type Person = 'Me' | 'Alex Morgan' | 'Sam Taylor' | 'Unallocated'
 export type Scope = 'My Work' | 'Team' | 'My Requests' | 'Unallocated'
 export type Status = 'Open' | 'Complete'
 export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
 export type Message = { id: string; author: string; text: string; task?: string }
-export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; parent?: string; programme?: boolean; discussion: Message[] }
+export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
 export type Rect = { x: number; y: number; w: number; h: number }
-export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean }
+export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour }
 export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[] }
 export const people: Person[] = ['Me', 'Alex Morgan', 'Sam Taylor', 'Unallocated']
 export const scopes: Scope[] = ['My Work', 'Team', 'My Requests', 'Unallocated']
