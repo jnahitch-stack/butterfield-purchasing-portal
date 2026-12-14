@@ -10,6 +10,7 @@
     "test": "npm run build && node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.89.0",
     "lucide-react": "0.468.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"

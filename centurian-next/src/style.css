@@ -181,3 +181,14 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}
 }
+
+.staging-main{display:block;height:auto;max-width:1040px;padding:var(--space-5);margin:0 auto}
+.staging-login{display:grid;gap:var(--space-3);max-width:380px}
+.staging-login label,.staging-filters label{display:grid;gap:var(--space-1)}
+.staging-filters{margin-block:var(--space-4)}
+.staging-register{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-panel);box-shadow:var(--shadow-panel);padding:var(--space-4)}
+.staging-register header{display:flex;justify-content:space-between;align-items:center}
+.staging-tasks{list-style:none;padding:0;margin:0}
+.staging-children{margin-left:var(--space-4);border-left:1px solid var(--line);padding-left:var(--space-3)}
+.staging-task{padding:var(--space-2) 0;border-bottom:1px solid var(--line)}
+.staging-task .task-meta{padding:var(--space-1) 0 0}
