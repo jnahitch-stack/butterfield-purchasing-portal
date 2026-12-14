@@ -95,6 +95,32 @@ try {
         removeChannel(channel){channels.delete(channel);},
         async rpc(name,args) {
           if (name==='centurian_mention_candidates') return ok([{handle:'member',display_name:'Project Member'}]);
+          if (name==='capture_task'){
+            if(args.p_description==='Retry this line'&&!data.failedCapture){
+              data.failedCapture=true;return {error:{message:'Simulated capture failure'}};
+            }
+            const parent=data.tasks.find(t=>t.id===args.p_parent);
+            if(data.tasks.some(t=>t.id===args.p_id))return ok(args.p_id);
+            const project=data.centurian_spaces.find(room=>room.id===args.p_project);
+            data.tasks.push({...legacy(args.p_id,args.p_description,args.p_parent),
+              project:project?.name||parent?.project||'Standalone',project_id:args.p_project||parent?.project_id,
+              owner:args.p_assignee,created_by:actor,due:args.p_due});
+            if(args.p_project||parent?.project_id)data.centurian_space_tasks.push({
+              space_id:args.p_project||parent.project_id,task_id:args.p_id
+            });
+            return ok(args.p_id);
+          }
+          if(name==='create_workspace'){
+            data.centurian_spaces.push({id:args.p_id,name:args.p_name});
+            data.beta_projects.push({id:args.p_id,customer:'',site:'',created_by:actor,centurian_spaces:{name:args.p_name}});
+            return ok(args.p_id);
+          }
+          if(name==='beta_link_legacy_task'){
+            const task=data.tasks.find(t=>t.id===args.p_task);
+            task.project_id=args.p_project;
+            data.centurian_space_tasks.push({space_id:args.p_project,task_id:task.id});
+            return ok(null);
+          }
           if (name==='beta_create_project'){
             data.beta_projects.push({id:args.p_id,centurian_spaces:{name:args.p_name},customer:args.p_customer,site:args.p_site});
             data.beta_programme.push({id:crypto.randomUUID(),project_id:args.p_id,label:'Design',milestone:false});
@@ -109,7 +135,7 @@ try {
           }
           if (name==='task_admin') return ok(true);
           if (name==='centurian_unread_spaces') return ok(unread ? [{space_id:space}] : []);
-          if (name==='centurian_mark_space_read') {unread=false;return ok(null);}
+          if (name==='centurian_mark_space_read') {if(args.p_space===space)unread=false;return ok(null);}
           if (name==='centurian_send_to_space') {
             submissions.push(structuredClone(args));
             if (failPublish) {failPublish=false;return {error:{message:'Simulated network failure'}};}
@@ -139,7 +165,7 @@ try {
         }
       };
       window.fixture = {
-        data, uploads, submissions,
+        data, uploads, submissions, markUnread(){unread=true;this.emit('centurian_messages');},
         emit(table){for(const channel of channels) for(const [target,listener] of channel.listeners) if(table===target) listener();}
       };
       return db;
@@ -149,6 +175,60 @@ try {
   const nav = name => page.locator('nav').getByRole('button',{name});
   const exactButton = name => page.getByRole('button',{name,exact:true});
   const waitText = text => page.getByText(text,{exact:true}).first().waitFor();
+  await page.getByRole('heading',{name:'My Work',exact:true}).waitFor();
+  const capture=page.getByRole('textbox',{name:'Task text',exact:true});
+  await capture.fill('Order samples\nRetry this line');
+  await capture.press('Enter');
+  await waitText('Order samples');
+  await page.getByText(/Simulated capture failure/).waitFor();
+  assert.equal(await capture.inputValue(),'Retry this line');
+  await capture.press('Enter');
+  await waitText('Retry this line');
+  const checkbox=page.getByRole('checkbox',{name:'Complete Order samples'});
+  await checkbox.click();
+  await page.getByText(/Completed and cancelled/).click();
+  await page.getByRole('checkbox',{name:'Reopen Order samples'}).click();
+  await waitText('Order samples');
+  await capture.fill('Draft survives workspace creation');
+  await page.getByText('Task options',{exact:true}).first().click();
+  await page.getByText('New workspace',{exact:true}).click();
+  await page.getByRole('textbox',{name:'Workspace name'}).fill('Synthetic workshop');
+  await exactButton('Create workspace').click();
+  await page.waitForFunction(()=>document.querySelector('[data-capture-key=personal] select')?.value);
+  assert.equal(await capture.inputValue(),'Draft survives workspace creation');
+  await capture.press('Enter');
+  await waitText('Draft survives workspace creation');
+  const standalone=await page.evaluate(()=>window.fixture.data.tasks.find(t=>t.description==='Order samples'));
+  assert.equal(standalone.due,null);
+  assert.equal(standalone.status,'To do');
+  assert.equal(standalone.priority,'Normal');
+  await page.getByText('Order samples',{exact:true}).click();
+  const article=page.locator('.quick-task').filter({hasText:'Order samples'});
+  await article.getByLabel('Workspace',{exact:true}).selectOption({label:'Synthetic workshop'});
+  await article.getByRole('button',{name:'Move to workspace'}).click();
+  await page.waitForFunction(id=>window.fixture.data.tasks.find(t=>t.id===id).project_id,standalone.id);
+  if(process.env.CENTURIAN_SCREENSHOTS)await page.screenshot({path:process.env.CENTURIAN_SCREENSHOTS+'/my-work.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await nav('My Work').click();
+  await capture.fill('Mobile draft');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  if(process.env.CENTURIAN_SCREENSHOTS)await page.screenshot({path:process.env.CENTURIAN_SCREENSHOTS+'/mobile.png',fullPage:true});
+  await page.setViewportSize({width:1280,height:720});
+  await nav(/Workspaces/).click();
+  const search=page.getByRole('searchbox',{name:'Find a workspace'});
+  await search.fill('Synthetic workshop');
+  await page.getByRole('button',{name:'Favourite Synthetic workshop'}).click();
+  await page.getByRole('button',{name:'Synthetic workshop',exact:true}).click();
+  await exactButton('Tasks').click();
+  await waitText('Order samples');
+  await waitText('Draft survives workspace creation');
+  if(process.env.CENTURIAN_SCREENSHOTS)await page.screenshot({path:process.env.CENTURIAN_SCREENSHOTS+'/workspace.png',fullPage:true});
+  await search.clear();
+
+  await nav('My Work').click();
+  assert.equal(await capture.inputValue(),'Mobile draft');
+  await capture.clear();
+  await nav('Team').click();
   await exactButton('Table').click();
   const legacyRow = page.locator('tr').filter({hasText:'Existing drawing task'});
   await legacyRow.getByRole('button',{name:'Allocate project',exact:true}).click();
@@ -198,8 +278,10 @@ try {
   await page.locator('tr').filter({hasText:'Subtask added from table'}).waitFor();
   await grouping.selectOption('');
   await exactButton('Calendar').click();
-  await nav(/Project Spaces.*unread/).waitFor();
-  await nav(/Project Spaces/).click();
+  await page.evaluate(()=>window.fixture.markUnread());
+  await nav(/Workspaces.*unread/).waitFor();
+  await nav(/Workspaces/).click();
+  await page.locator('.space-entry').filter({hasText:'Sample site'}).click();
   await waitText('Check the site drawings');
 
   await page.evaluate(() => {
@@ -266,9 +348,11 @@ try {
   await taskForm.getByRole('button',{name:'Create task'}).click();
   const task = page.locator('.space-task').filter({hasText:'Check the site drawings'});
   await task.waitFor();
-  await task.getByRole('button',{name:'Add subtask'}).click();
-  await taskForm.locator('textarea').fill('Verify dimensions');
-  await taskForm.getByRole('button',{name:'Create task'}).click();
+  const inlineChild=page.locator('.project-task-item').filter({has:task}).first();
+  await inlineChild.getByText('Add subtask',{exact:true}).first().click();
+  const childInput=inlineChild.getByRole('textbox',{name:'Subtask text'});
+  await childInput.fill('Verify dimensions');
+  await childInput.press('Enter');
   const child = page.locator('.space-subtasks .space-task').filter({hasText:'Verify dimensions'});
   await child.waitFor();
   await child.getByRole('button',{name:/^Due:/}).click();
@@ -280,17 +364,19 @@ try {
   await child.getByRole('combobox',{name:'Owner'}).selectOption('admin@butterfieldsigns.co.uk');
   await child.getByRole('button',{name:'Save',exact:true}).click();
   await child.getByRole('button',{name:/^Owner:.*admin/i}).waitFor();
-  await nav('Work Management').click();
+  await nav('Team').click();
   await page.locator('[data-day="'+due+'"]').click();
   await waitText('Verify dimensions');
-  await nav(/Project Spaces/).click();
+  await nav(/Workspaces/).click();
   await child.waitFor();
   await child.getByRole('button',{name:'Complete',exact:true}).click();
   await child.getByText('Complete',{exact:true}).waitFor();
   const tasks = await page.evaluate(() => window.fixture.data.tasks.filter(task=>task.project==='Sample site'));
-  assert.equal(tasks[1].parent_id,tasks[0].id);
-  assert.equal(tasks[1].due,due);
-  assert.equal(tasks[1].owner,'admin@butterfieldsigns.co.uk');
+  const parent=tasks.find(task=>task.description==='Check the site drawings');
+  const subtask=tasks.find(task=>task.description==='Verify dimensions');
+  assert.equal(subtask.parent_id,parent.id);
+  assert.equal(subtask.due,due);
+  assert.equal(subtask.owner,'admin@butterfieldsigns.co.uk');
   await exactButton('Chat').click();
   await page.getByText(/^Task threads/).click();
   await page.locator('details[open]').getByRole('button',{name:'Check the site drawings',exact:true}).click();
@@ -300,7 +386,8 @@ try {
   const sentComment=await page.evaluate(()=>window.fixture.data.centurian_messages.find(message=>message.body==='Task thread message'));
   assert.equal(sentComment.task_id,tasks[0].id);
   assert.equal(sentComment.space_id,undefined);
-  await nav('Projects').click();
+  await page.locator('nav summary').click();
+  await nav('Project tracker').click();
   await page.getByRole('button',{name:'Riverside Works',exact:true}).click();
   const design=page.locator('.beta-row').filter({hasText:'Design'});
   await design.getByRole('button',{name:'+ Action',exact:true}).click();
