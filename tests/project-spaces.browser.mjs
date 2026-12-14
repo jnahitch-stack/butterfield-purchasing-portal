@@ -42,6 +42,7 @@ try {
         created_at:now,updated_at:now,request_details:{}});
       const data = {
         beta_projects:[],beta_settings:[{creation_enabled:true}],beta_programme:[],
+        nb01_pilot:[],nb01_notebooks:[],nb01_references:[],
         tasks:[legacy(legacyId,'Existing drawing task'),legacy(childId,'Existing child task',legacyId)], task_personnel:[], task_members:[], task_notifications:[], task_routing:[],
         task_departments:[{name:'General',active:true}], task_types:[{name:'Task',active:true}],
         centurian_spaces:[{id:space,name:'Sample site'}], centurian_space_tasks:[],
@@ -66,15 +67,17 @@ try {
         maybeSingle() {this.one=true;return this;}
         update(payload) {this.payload=payload;return this;}
         insert(payload) {this.inserted=payload;return this;}
+        delete() {this.removing=true;return this;}
         then(resolve,reject) {
           if(this.inserted){
             const parent=data.tasks.find(task=>task.id===this.inserted.parent_id);
             const row={id:crypto.randomUUID(),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),
-              project_id:parent?.project_id,activity_id:parent?.activity_id,status:'To do',author:actor,...this.inserted};
+              project_id:parent?.project_id,activity_id:parent?.activity_id,status:'To do',author:actor,width:390,collapsed:false,...this.inserted};
             data[this.table].push(row);
-            return Promise.resolve(ok(null)).then(resolve,reject);
+            return Promise.resolve(ok(this.one ? structuredClone(row) : null)).then(resolve,reject);
           }
           let rows = (data[this.table] || []).filter(row=>this.filters.every(match=>match(row)));
+          if(this.removing)data[this.table]=data[this.table].filter(row=>!rows.includes(row));
           if (this.payload) for (const row of rows) Object.assign(row,this.payload,{updated_at:new Date().toISOString()});
           if (this.take) rows=rows.slice(this.skip || 0,(this.skip || 0)+this.take);
           return Promise.resolve(ok(this.one ? rows[0] || null : structuredClone(rows))).then(resolve,reject);
@@ -94,6 +97,15 @@ try {
         }),
         removeChannel(channel){channels.delete(channel);},
         async rpc(name,args) {
+          if(name==='nb01_add_reference'){
+            if(data.failNotebookReference){data.failNotebookReference=false;return {error:{message:'Simulated reference failure'}};}
+            if(!data.nb01_references.some(r=>r.notebook_id===args.p_book&&r.task_id===args.p_task)){
+              data.nb01_references.push({notebook_id:args.p_book,task_id:args.p_task});
+            }
+            if(args.p_from)data.nb01_references=data.nb01_references.filter(r=>
+              r.notebook_id!==args.p_from||r.task_id!==args.p_task);
+            return ok(null);
+          }
           if (name==='centurian_mention_candidates') return ok([{handle:'member',display_name:'Project Member'}]);
           if (name==='capture_task'){
             if(args.p_description==='Retry this line'&&!data.failedCapture){
@@ -435,6 +447,65 @@ try {
   await page.locator('#create').getByRole('button',{name:'Add task',exact:true}).click();
   await page.locator('.beta-action').filter({hasText:'Nested programme action'}).waitFor();
   assert.equal(await actionForm.evaluate(element=>element.isConnected),true);
+  await nav('My Work').click();
+  await page.evaluate(()=>{
+    window.fixture.data.nb01_pilot=[{enabled:true,user_id:'00000000-0000-4000-8000-000000000001',scope:'My work'}];
+    window.fixture.emit('tasks');
+  });
+  await exactButton('New notebook').waitFor();
+  await exactButton('New notebook').click();
+  await page.getByRole('textbox',{name:'Notebook name'}).fill('Pilot notebook');
+  await exactButton('Save notebook').click();
+  const pilot=page.locator('.nb01-panel').filter({hasText:'Pilot notebook'});
+  await pilot.getByRole('heading',{name:'Pilot notebook'}).waitFor();
+  const note=pilot.getByRole('textbox',{name:'Task text',exact:true});
+  await page.evaluate(()=>{window.fixture.data.failNotebookReference=true;});
+  await note.fill('Capture pilot standalone');
+  await note.press('Enter');
+  await pilot.getByText(/Task saved. Retry this line/).waitFor();
+  assert.equal(await note.inputValue(),'Capture pilot standalone');
+  await note.press('Enter');
+  await pilot.getByText('Capture pilot standalone',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.data.tasks.filter(t=>t.description==='Capture pilot standalone').length),1);
+  await pilot.getByText('Capture pilot standalone',{exact:true}).click();
+  const childNote=pilot.getByRole('textbox',{name:'Subtask text',exact:true});
+  await childNote.fill('Pilot child');
+  await childNote.press('Enter');
+  const savedChild=await page.evaluate(()=>window.fixture.data.tasks.find(t=>t.description==='Pilot child'));
+  assert.equal(savedChild.project_id,undefined);
+  assert.equal(savedChild.parent_id,await page.evaluate(()=>window.fixture.data.tasks.find(t=>t.description==='Capture pilot standalone').id));
+  await exactButton('New notebook').click();
+  await page.getByRole('textbox',{name:'Notebook name'}).fill('Second notebook');
+  await exactButton('Save notebook').click();
+  const second=page.locator('.nb01-panel').filter({hasText:'Second notebook'});
+  await second.getByRole('button',{name:'Add existing task'}).click();
+  await page.getByRole('searchbox',{name:'Find a task'}).fill('Capture pilot standalone');
+  await exactButton('Add reference').click();
+  await second.getByText('Capture pilot standalone',{exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'Scope',exact:true}).selectOption('Team');
+  await page.evaluate(()=>{
+    window.fixture.data.tasks.find(t=>t.description==='Pilot child').owner='planner@butterfieldsigns.co.uk';
+    window.fixture.emit('tasks');
+  });
+  await page.getByRole('combobox',{name:'Person',exact:true}).selectOption('planner@butterfieldsigns.co.uk');
+  await pilot.getByText(/Capture pilot standalone.*Master task context/).waitFor();
+  await pilot.getByText('Pilot child',{exact:true}).first().waitFor();
+  await pilot.getByRole('checkbox',{name:'Complete Pilot child'}).click();
+  await second.getByRole('checkbox',{name:'Reopen Pilot child'}).waitFor();
+  await exactButton('Clear filters').click();
+  await exactButton('Use classic My Work').click();
+  await exactButton('Open notebooks').click();
+  await second.getByText('Capture pilot standalone',{exact:true}).waitFor();
+  if(process.env.NB01_G2_SCREENSHOTS)await page.screenshot({path:process.env.NB01_G2_SCREENSHOTS+'/desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,10).map(e=>[e.tagName,e.className,Math.round(e.getBoundingClientRect().right)]))));
+  if(process.env.NB01_G2_SCREENSHOTS)await page.screenshot({path:process.env.NB01_G2_SCREENSHOTS+'/mobile.png',fullPage:true});
+  await page.evaluate(()=>{
+    window.fixture.data.nb01_pilot=[{enabled:false}];
+    window.fixture.emit('tasks');
+  });
+  await exactButton('New notebook').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.fixture.data.nb01_notebooks.length),2);
   assert.deepEqual(errors,[]);
   console.log('Project Spaces browser regression passed.');
 } finally {

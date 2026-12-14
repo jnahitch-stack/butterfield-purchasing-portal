@@ -67,6 +67,21 @@ main{margin-left:165px;background:#f6f5f3}h2{font-size:25px}h3{font-size:17px}
   #nav>details{grid-column:1/-1}
   #nav>details:not([open]){grid-column:auto;align-self:center}
 }
+
+.nb01-toolbar,.nb01-form{display:flex;align-items:end;gap:.55rem;flex-wrap:wrap}
+.nb01-toolbar label,.nb01-form label{display:grid;gap:.2rem;font-size:.85rem}
+.nb01-toolbar label,.nb01-form label,.nb01-panel label{min-width:0;max-width:100%}
+.nb01-panel select,.nb01-form select,.nb01-toolbar select{min-width:0;max-width:100%}
+.nb01-panel input,.nb01-panel textarea{max-width:100%}
+.nb01-toolbar select,.nb01-form select{width:min(19rem,100%)}
+.nb01-canvas{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.75rem;margin-top:.8rem}
+.nb01-panel{flex:1 1 min(100%,var(--notebook-width));min-width:0;border:1px solid #deddda;border-radius:6px;overflow-wrap:anywhere}
+.nb01-heading{padding:.6rem;background:#f7f4f2}.nb01-heading h3{flex:1;margin:0}
+.nb01-body{padding:.6rem}.nb01-children{margin-left:.7rem;padding-left:.65rem;border-left:1px solid #dad4cc}
+.nb01-reference,.nb01-children>summary{font-size:.82rem;color:#45566a}
+.nb01-reference>summary,.nb01-children>summary,.nb01-heading summary{cursor:pointer}
+.nb01-row-meta{font-size:.82rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin:.2rem 0 .15rem}
+@media(max-width:700px){.nb01-canvas{display:grid;grid-template-columns:minmax(0,1fr)}.nb01-toolbar select{max-width:100%}}
 </style></head><body><section id="login" style="max-width:420px;margin:70px auto;padding:24px;background:white;border-radius:8px"><h1>CENTURIAN</h1><p>Sign in with your Butterfields account.</p><form id="loginForm"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password"><p><button class="primary">Sign in</button></p></form><p id="loginError" role="alert"></p></section><div id="workspace" hidden><aside><div class="brand"><img src="https://butterfieldsigns.com/wp-content/uploads/2019/03/Logo@2x.png" alt="Butterfield Signs" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><strong hidden>BUTTERFIELD SIGNS</strong></div><h1>CENTURIAN</h1><small>COMMERCIAL WORKSPACE</small><nav id="nav"></nav><hr><small>Centurian · Rev 3.9.13 · Pre-construction beta</small></aside><main><header><div><h2 id="title"></h2><div class="muted" id="subtitle">One task register · Estimating / Procurement / Projects</div></div><div class="bar"><button class="secondary bell" id="bell" aria-label="Allocation notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="bellCount" hidden></span></button><button class="primary" id="new">+ New task</button></div></header><div class="notice" id="notice">Connecting to Centurian…</div><div id="metrics" class="metrics"></div><div id="content" class="panel"></div></main></div><dialog id="modal"><div id="editor"></div><p id="error" role="alert"></p></dialog>
 <script type="module">
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm";
@@ -97,7 +112,7 @@ const overdue=t=>openTask(t)&&t.due&&t.due<today();
 function stagnant(t){let d=new Date(t.updated_at),n=0;while(d<new Date()&&n<5){d.setDate(d.getDate()+1);if(d<=new Date()&&d.getDay()!==0&&d.getDay()!==6)n++}return openTask(t)&&n>=5}
 function notice(s){$('notice').textContent=s}
 function check(r){if(r.error)throw Error(r.error.message);return r.data}
-async function refresh(forceView=false){if(!actor)return;try{await fetchBetaProjects();betaSettings=check(await db.from('beta_settings').select('creation_enabled').single());if(!admin){me=await check(await db.from('task_members').select('*').eq('email',actor).maybeSingle());if(!me?.active){await db.auth.signOut();location.reload();return}}else{members=await check(await db.from('task_members').select('*').order('display_name'))}personnel=await check(await db.from('task_personnel').select('*').order('display_name'));rows=await readPages(() => db.from('tasks').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}));catalogues.departments=await check(await db.from('task_departments').select('*').order('name'));catalogues.types=await check(await db.from('task_types').select('*').order('name'));depts=catalogues.departments.map(x=>x.name);types=catalogues.types.filter(x=>x.active&&!['Review','Escalation'].includes(x.name)).map(x=>x.name);routes=await check(await db.from('task_routing').select('*').order('route'));notifications=await check(await db.from('task_notifications').select('*').order('created_at',{ascending:false}).limit(200));renderBell();if(forceView==='programme'){redrawProgrammeActions();return;}if(!$('modal').open&&(forceView===true||!focusedWorkspaceInput()))render();notice('Live workspace · '+actor+(admin?' · Administrator':''))}catch(e){notice(e.message)}}
+async function refresh(forceView=false){if(!actor)return;try{await fetchBetaProjects();betaSettings=check(await db.from('beta_settings').select('creation_enabled').single());if(!admin){me=await check(await db.from('task_members').select('*').eq('email',actor).maybeSingle());if(!me?.active){await db.auth.signOut();location.reload();return}}else{members=await check(await db.from('task_members').select('*').order('display_name'))}personnel=await check(await db.from('task_personnel').select('*').order('display_name'));rows=await readPages(() => db.from('tasks').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}));catalogues.departments=await check(await db.from('task_departments').select('*').order('name'));catalogues.types=await check(await db.from('task_types').select('*').order('name'));depts=catalogues.departments.map(x=>x.name);types=catalogues.types.filter(x=>x.active&&!['Review','Escalation'].includes(x.name)).map(x=>x.name);routes=await check(await db.from('task_routing').select('*').order('route'));notifications=await check(await db.from('task_notifications').select('*').order('created_at',{ascending:false}).limit(200));renderBell();if(view==='My Work'&&forceView!=='programme')await loadNotebooks();if(forceView==='programme'){redrawProgrammeActions();return;}if(!$('modal').open&&(forceView===true||!focusedWorkspaceInput()))render();notice('Live workspace · '+actor+(admin?' · Administrator':''))}catch(e){notice(e.message)}}
 async function readPages(buildQuery) {
   const result = [], size = 200;
   while (true) {
@@ -151,10 +166,10 @@ function addWorkspaceForm(panel, onCreated, draft = workspaceDraft) {
   panel.append(form);
 }
 
-function mountCapture(panel, {key, parent=null, space=null, team=false}){
+function mountCapture(panel, {key, parent=null, space=null, team=false,initialWorkspace='',initialDepartment='',onCaptured=null,afterCapture=null}){
   if(!permit('can_submit'))return;
-  const department=captureDepartment(parent,team);
-  if(!captureDrafts.has(key))captureDrafts.set(key,{text:'',owner:actor,due:'',workspace:space?.id||'',ids:[],options:team});
+  const department=initialDepartment||captureDepartment(parent,team);
+  if(!captureDrafts.has(key))captureDrafts.set(key,{text:'',owner:actor,due:'',workspace:space?.id||initialWorkspace,ids:[],options:team});
   const draft=captureDrafts.get(key);
   const section=makeEl('section',undefined,'quick-capture');
   const form=makeEl('form',undefined,'quickadd capture-form');
@@ -204,6 +219,10 @@ function mountCapture(panel, {key, parent=null, space=null, team=false}){
   if(!fields.parentNode)options.append(fields);
   form.append(input,submit);
   section.append(form,options,status);
+  if(initialWorkspace||initialDepartment){
+    const context=[projectContext(betaProjects.find(project=>project.id===draft.workspace)),department].filter(Boolean);
+    if(context.length)options.prepend(makeEl('small','Defaults: '+context.join(' · ')+' · Me','muted'));
+  }
   panel.append(section);
   input.oninput=()=>{draft.text=input.value;draft.message='';status.textContent='';};
   input.onkeydown=event=>{
@@ -227,11 +246,16 @@ function mountCapture(panel, {key, parent=null, space=null, team=false}){
     options.inert=true;
     section.dataset.inlineEdit='';
     for(const entry of entries){
+      let captured=false;
       try {
         check(await db.rpc('capture_task',{p_id:entry.id,p_description:entry.line,p_department:department,
           p_project:draft.workspace||null,p_parent:parent?.id||null,p_assignee:draft.owner,p_due:programmeControlled?null:draft.due||null}));
+        captured=true;
+        if(onCaptured)check(await onCaptured(entry.id));
         savedIds.push(entry.id);
-      } catch(e) {failed.push({...entry,index:failed.length,error:e.message});}
+      } catch(e) {
+        failed.push({...entry,index:failed.length,error:(captured?'Task saved. Retry this line to add its notebook reference. ':'')+e.message});
+      }
     }
     draft.ids=failed;
     draft.text=failed.map(entry=>entry.line).join('\n');
@@ -251,6 +275,10 @@ function mountCapture(panel, {key, parent=null, space=null, team=false}){
     const sameLocation=()=>view===sourceView&&selectedSpace===sourceSpace&&section.isConnected;
     try {
       await refreshQuickTaskRows(savedIds);
+      if(afterCapture){
+        draft.message+=await afterCapture(savedIds);
+        status.textContent=draft.message;
+      }
       if(sameLocation()&&!$('modal').open){
         render();
         if(sourceView!=='Project Spaces'){
@@ -311,7 +339,7 @@ function attachQuickTask(task, panel, preferred=''){
   panel.append(form);
 }
 
-function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
+function quickTaskRow(task, ancestry=new Set(), linkedChildren=null, notebookId=null){
   const row=makeEl('article',undefined,'quick-task');
   const line=makeEl('div',undefined,'quick-task-line');
   const checkbox=makeEl('input');
@@ -324,21 +352,40 @@ function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
     checkbox.checked=task.status==='Complete';
   };
   const details=makeEl('details',undefined,'quick-task-details');
-  details.open=quickExpanded.has(task.id);
+  const detailKey=notebookId?notebookId+':'+task.id:task.id;
+  details.open=quickExpanded.has(detailKey);
   details.ontoggle=()=>{
-    if(details.open){quickExpanded.add(task.id);mountDetails();}
-    else quickExpanded.delete(task.id);
+    if(details.open){quickExpanded.add(detailKey);mountDetails();}
+    else quickExpanded.delete(detailKey);
   };
   const project=betaProjects.find(item=>item.id===task.project_id);
   const job=[...new Set([projectContext(project),project?.reference?.trim()].filter(Boolean))].join(' · ')
     || task.project?.trim() || 'Standalone';
   const summary=makeEl('summary');
   summary.append(makeEl('span',task.description),makeEl('span',' · '+job,'quick-task-job'));
-  if(view==='Work Management'){
+  if(view==='Work Management'||notebookId){
     summary.append(makeEl('span',' · '+taskOwnerName(task),'quick-task-job'));
     if(task.parent_id&&teamShowSubtasks)summary.append(makeEl('span',' · Subtask','quick-task-job'));
   }
   details.append(summary);
+  if(notebookId){
+    const meta=makeEl('div',undefined,'nb01-row-meta');
+    const visibleChildren=ordinaryChildren(task).filter(child=>!child.private);
+    if(visibleChildren.length){
+      const completed=visibleChildren.filter(child=>displayStatus(child)==='Complete').length;
+      meta.append(makeEl('span',completed+' of '+visibleChildren.length+' subtasks complete'));
+    }
+    if(task.follows_programme&&task.activity_id)
+      meta.append(actionButton((task.due||'Undated')+' · Programme',()=>openProgramme(task.project_id,task.activity_id)));
+    else if(canCell(task,'due')||(can(task)&&task.owner===actor&&task.request_type==='Task'&&!task.activity_id)){
+      const date=makeEl('input');date.type='date';date.value=task.due||'';
+      date.onchange=()=>quickTaskChange(task,{due:date.value||null},date);
+      appendQuickField(meta,'Due date',date);
+    }else if(task.due)meta.append(makeEl('span',task.due));
+    if(canCell(task,'owner'))meta.append(actionButton('Assign',event=>quickEdit(event.currentTarget,task,'owner')));
+    if(project)meta.append(actionButton('Workspace',()=>openBetaSpace(project,'tasks')));
+    if(meta.children.length)row.append(meta);
+  }
   function mountDetails(){
     if(details.children.length>1)return;
     const meta=[view!=='Work Management'&&task.owner!==actor?taskOwnerName(task):'',task.due,
@@ -347,17 +394,17 @@ function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
     const controls=makeEl('div',undefined,'quickadd');
     controls.append(actionButton('Task details',()=>edit(task)));
     if(task.follows_programme&&task.activity_id)controls.append(actionButton('Programme',()=>openProgramme(task.project_id,task.activity_id)));
-    else if(canCell(task,'due')||(can(task)&&task.owner===actor&&task.request_type==='Task'&&!task.activity_id)){
+    else if(!notebookId&&(canCell(task,'due')||(can(task)&&task.owner===actor&&task.request_type==='Task'&&!task.activity_id))){
       const date=makeEl('input');date.type='date';date.value=task.due||'';
       date.onchange=()=>quickTaskChange(task,{due:date.value||null},date);
       appendQuickField(controls,'Due date',date);
     }
-    if(canCell(task,'owner'))controls.append(actionButton('Assign',event=>quickEdit(event.currentTarget,task,'owner')));
+    if(!notebookId&&canCell(task,'owner'))controls.append(actionButton('Assign',event=>quickEdit(event.currentTarget,task,'owner')));
     details.append(controls);
     if(view!=='Project Spaces'&&!task.project_id&&!task.parent_id&&can(task)&&(admin||task.owner===actor)&&betaProjects.length)attachQuickTask(task,details);
     if(openTask(task)&&(admin||task.owner===actor)&&permit('can_subtasks')&&
       (!linkedChildren||task.project_id||view!=='Project Spaces')){
-      mountCapture(details,{key:'child:'+task.id,parent:task});
+      mountCapture(details,{key:(notebookId?notebookId+':':'')+'child:'+task.id,parent:task});
     }
     const children=linkedChildren?linkedChildren.filter(child=>child.parent_id===task.id):
       ordinaryChildren(task).filter(child=>child.owner===actor&&openTask(child)===openTask(task));
@@ -366,8 +413,281 @@ function quickTaskRow(task, ancestry=new Set(), linkedChildren=null){
   }
   if(details.open)mountDetails();
   line.append(checkbox,details);
-  row.append(line);
+  row.prepend(line);
   return row;
+}
+
+let notebookPilot=false, notebookLegacy=false, notebooks=[], notebookRefs=[];
+let notebookScope='My work', notebookFocus='', notebookUserId='', notebookFilters={};
+let notebookLoadSequence=0;
+const notebookTreeOpen=new Map();
+const notebookStatus=['Open',...states];
+
+async function loadNotebooks(){
+  const sequence=++notebookLoadSequence;
+  try{
+    const flags=check(await db.from('nb01_pilot').select('user_id,enabled,scope,focused_notebook').limit(1));
+    if(sequence!==notebookLoadSequence)return;
+    const flag=flags?.find(row=>row.enabled);
+    notebookPilot=Boolean(flag);
+    if(!notebookPilot){notebooks=[];notebookRefs=[];return;}
+    notebookUserId=flag.user_id;notebookScope=flag.scope||'My work';notebookFocus=flag.focused_notebook||'';
+    const [books,refs]=await Promise.all([
+      readPages(()=>db.from('nb01_notebooks').select('*').order('position').order('id')),
+      readPages(()=>db.from('nb01_references').select('*').order('position').order('notebook_id').order('task_id'))
+    ]);
+    if(sequence!==notebookLoadSequence)return;
+    notebooks=books;notebookRefs=refs;
+  }catch(error){
+    if(sequence!==notebookLoadSequence)return;
+    if(notebookPilot)console.warn('Notebook data unavailable',error.message);
+    notebookPilot=false;
+  }
+}
+
+function notebookSelect(parent,label,entries,value,change){
+  const select=makeEl('select');
+  for(const [id,name] of entries)select.append(new Option(name,id));
+  if(value&&!entries.some(([id])=>id===value))select.append(new Option('Unavailable',value));
+  select.value=value||'';
+  select.onchange=()=>change(select.value);
+  appendQuickField(parent,label,select);
+  return select;
+}
+const namedOptions=items=>items.map(item=>[item,item]);
+
+function notebookVisibleTasks(){
+  return rows.filter(t=>!t.private&&!t.archived_at&&!['Review','Escalation'].includes(t.request_type));
+}
+
+function notebookOwners(tasks){
+  const people=[...new Set(tasks.map(filterOwnerKey).filter(Boolean))].sort((a,b)=>personName(a).localeCompare(personName(b)));
+  return [['','Everyone'],['@unallocated','Unallocated'],...people.map(email=>[email,personName(email)])];
+}
+
+function notebookMatches(task,criteria){
+  return (!criteria.workspace_id||task.project_id===criteria.workspace_id)
+    && (!criteria.assignee||(criteria.assignee==='@unallocated'?!ownerKey(task):filterOwnerKey(task)===criteria.assignee))
+    && (!criteria.department||criteria.department===task.department)
+    && (!criteria.status||(criteria.status==='Open'?openTask(task):displayStatus(task)===criteria.status))
+    && (!criteria.request_type||criteria.request_type===task.request_type);
+}
+
+function notebookInScope(task){
+  if(notebookScope==='Team')return true;
+  if(notebookScope==='Unallocated')return !ownerKey(task);
+  if(notebookScope==='My requests')return task.created_by===actor&&task.owner!==actor;
+  return task.owner===actor;
+}
+
+async function notebookWrite(control,write,{close=false}={}){
+  if(control.disabled)return;
+  control.disabled=true;
+  try{
+    check(await write());
+    if(close&&$('modal').open)$('modal').close();
+    await loadNotebooks();
+    if(view==='My Work')render();
+  }catch(error){
+    if($('modal').open)$('error').textContent=error.message;
+    else notice(error.message);
+  }finally{control.disabled=false;}
+}
+
+function notebookEditor(book,tasks){
+  show('<header><h3>'+ (book?'Notebook settings':'New notebook')+'</h3><button id="close" class="secondary">Close</button></header>');
+  const form=makeEl('form',undefined,'nb01-form'), name=makeEl('input');
+  name.value=book?.name||'';name.required=true;name.maxLength=80;
+  appendQuickField(form,'Notebook name',name);
+  const fields=makeEl('div',undefined,'nb01-form');
+  const mode=notebookSelect(form,'Notebook type',[['manual','Manual'],['automatic','Automatic']],book?.mode||'manual',
+    value=>{fields.hidden=value!=='automatic';});
+  const selectors=notebookFilterFields(fields,tasks,book||{},()=>{});
+  form.append(fields);
+  fields.hidden=mode.value!=='automatic';
+  const save=makeEl('button','Save notebook','primary');
+  form.append(save);$('editor').append(form);name.focus();
+  const id=book?.id||crypto.randomUUID();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const title=name.value.trim();if(!title)return;
+    const data={name:title,mode:mode.value};
+    for(const [key,field] of Object.entries(selectors))data[key]=mode.value==='automatic'?field.value||null:null;
+    notebookWrite(save,()=>book?db.from('nb01_notebooks').update(data).eq('id',id).select('id').single():
+      db.from('nb01_notebooks').insert({id,...data}).select('id').single(),{close:true});
+  };
+}
+
+function notebookFilterFields(panel,tasks,data,onChange){
+  const entries=[
+    ['workspace_id','Project',[['','All projects'],...betaProjects.map(project=>[project.id,projectContext(project)])]],
+    ['assignee','Person',notebookOwners(tasks)],
+    ['department','Department',[['','All departments'],...namedOptions(depts)]],
+    ['status','Status',[['','All statuses'],...namedOptions(notebookStatus)]],
+    ['request_type','Type',[['','All types'],...namedOptions(types)]]
+  ];
+  return Object.fromEntries(entries.map(([key,label,choices])=>
+    [key,notebookSelect(panel,label,choices,data[key],value=>onChange(key,value))]));
+}
+
+function notebookAddReference(book,tasks){
+  show('<header><h3>Add an existing task</h3><button id="close" class="secondary">Close</button></header>');
+  const query=makeEl('input'), results=makeEl('div');
+  query.type='search';query.placeholder='Search tasks or jobs';
+  appendQuickField($('editor'),'Find a task',query);
+  $('editor').append(results);
+  const current=new Set(notebookRefs.filter(ref=>ref.notebook_id===book.id).map(ref=>ref.task_id));
+  function list(){
+    results.replaceChildren();
+    const term=query.value.trim().toLowerCase();
+    const matches=tasks.filter(task=>!current.has(task.id)&&
+      [task.description,taskProjectName(task)].join(' ').toLowerCase().includes(term));
+    for(const task of matches.slice(0,25)){
+      const row=makeEl('div',undefined,'quickadd');
+      row.append(makeEl('span',task.description+' · '+taskProjectName(task)));
+      const add=(label,from)=>actionButton(label,event=>notebookWrite(event.currentTarget,
+        ()=>db.rpc('nb01_add_reference',{p_book:book.id,p_task:task.id,p_from:from}),{close:true}));
+      row.append(add('Add reference',null));
+      for(const ref of notebookRefs.filter(ref=>ref.task_id===task.id&&ref.notebook_id!==book.id)){
+        const source=notebooks.find(item=>item.id===ref.notebook_id);
+        if(source?.mode==='manual')row.append(add('Move from '+source.name,source.id));
+      }
+      results.append(row);
+    }
+    if(!matches.length)results.append(makeEl('p','No matching tasks.','muted'));
+    if(matches.length>25)results.append(makeEl('p','Showing 25 results. Refine your search to see others.','muted'));
+  }
+  query.oninput=list;list();query.focus();
+}
+
+function notebookPanel(book,index,tasks){
+  const panel=makeEl('section',undefined,'nb01-panel');
+  panel.style.setProperty('--notebook-width',book.width+'px');
+  const heading=makeEl('div',undefined,'quickadd nb01-heading');
+  heading.append(makeEl('h3',book.name));
+  const change=(event,data)=>notebookWrite(event.currentTarget,
+    ()=>db.from('nb01_notebooks').update(data).eq('id',book.id).select('id').single());
+  heading.append(actionButton(book.collapsed?'Expand':'Collapse',event=>change(event,{collapsed:!book.collapsed})),
+    actionButton(notebookFocus===book.id?'Show all':'Focus',event=>notebookWrite(event.currentTarget,()=>
+      db.from('nb01_pilot').update({focused_notebook:notebookFocus===book.id?null:book.id})
+        .eq('user_id',notebookUserId).select('user_id').single())));
+  const settings=makeEl('details');settings.append(makeEl('summary','Notebook options'));
+  settings.append(actionButton('Settings',()=>notebookEditor(book,tasks)));
+  for(const [offset,label] of [[-1,'Move left'],[1,'Move right']]){
+    const other=notebooks[index+offset];
+    if(other)settings.append(actionButton(label,event=>notebookWrite(event.currentTarget,
+      ()=>db.rpc('nb01_swap_order',{p_book:null,p_first:book.id,p_second:other.id}))));
+  }
+  const width=notebookSelect(settings,'Width',[['320','Narrow'],['390','Standard'],['570','Wide']],String(book.width),
+    value=>change({currentTarget:width},{width:Number(value)}));
+  settings.append(actionButton('Remove notebook',()=>{
+    show('<header><h3>Remove notebook?</h3><button id="close" class="secondary">Cancel</button></header><p>The tasks stay in Centurian.</p>');
+    $('editor').append(actionButton('Remove notebook',event=>{
+      notebookFocus='';
+      notebookWrite(event.currentTarget,()=>db.from('nb01_notebooks').delete().eq('id',book.id).select('id').single(),{close:true});
+    }));
+  }));
+  heading.append(settings);panel.append(heading);
+  if(book.collapsed)return panel;
+  const body=makeEl('div',undefined,'nb01-body');panel.append(body);
+  const byId=new Map(tasks.map(task=>[task.id,task]));
+  const refs=notebookRefs.filter(ref=>ref.notebook_id===book.id);
+  const refIds=new Set(refs.map(ref=>ref.task_id));
+  const rootsForRef=task=>{
+    const seen=new Set();
+    for(let current=task;current&&!seen.has(current.id);current=byId.get(current.parent_id)){
+      if(refIds.has(current.id))return true;
+      seen.add(current.id);
+    }
+    return false;
+  };
+  const candidates=book.mode==='automatic'?tasks.filter(task=>notebookMatches(task,book)):
+    [...new Set([...refs.map(ref=>byId.get(ref.task_id)).filter(Boolean),...tasks.filter(rootsForRef)])];
+  const matched=candidates.filter(task=>notebookInScope(task)&&notebookMatches(task,notebookFilters));
+  const matches=new Set(matched.map(task=>task.id)), included=new Set(matches);
+  for(const task of matched){
+    for(let parent=byId.get(task.parent_id);parent&&!included.has(parent.id);parent=byId.get(parent.parent_id))included.add(parent.id);
+  }
+  const children=new Map();
+  const ordered=[...new Set([...candidates,...tasks])].filter(task=>included.has(task.id));
+  for(const task of ordered){
+    const list=children.get(task.parent_id)||[];list.push(task);children.set(task.parent_id,list);
+  }
+  const saveReference=book.mode==='manual'?id=>db.rpc('nb01_add_reference',{p_book:book.id,p_task:id,p_from:null}):null;
+  const allowedDepartment=book.mode==='automatic'&&catalogues.departments?.some(dept=>dept.active&&dept.name===book.department)
+    && (admin||[...(me?.view_departments||[]),...(me?.edit_departments||[])].includes(book.department));
+  mountCapture(body,{key:'notebook:'+book.id,initialWorkspace:book.mode==='automatic'&&betaProjects.some(p=>p.id===book.workspace_id)?book.workspace_id:'',
+    initialDepartment:allowedDepartment?book.department:'',
+    onCaptured:saveReference, afterCapture:async ids=>{
+      if(saveReference)await loadNotebooks();
+      const scopeMiss=ids.some(id=>{
+        const task=rows.find(row=>row.id===id);
+        return !task||!notebookInScope(task)||!notebookMatches(task,notebookFilters)
+          ||(book.mode==='automatic'&&!notebookMatches(task,book));
+      });
+      return scopeMiss?' Saved items outside this view can be found in Team or My requests, where permitted.':'';
+    }});
+  if(book.mode==='manual')body.append(actionButton('Add existing task',()=>notebookAddReference(book,tasks)));
+  const delivered=new Set();
+  function append(task,target){
+    if(delivered.has(task.id))return;
+    delivered.add(task.id);
+    const childRows=children.get(task.id)||[];
+    const item=makeEl('div',undefined,'nb01-branch');
+    const row=matches.has(task.id)?quickTaskRow(task,new Set(),[],book.id):
+      makeEl('p',task.description+' · '+taskProjectName(task)+' · Master task context','muted');
+    item.append(row);
+    if(book.mode==='manual'&&refIds.has(task.id)){
+      const menu=makeEl('details',undefined,'nb01-reference');
+      menu.append(makeEl('summary','Reference options'));
+      menu.append(actionButton('Remove reference',event=>notebookWrite(event.currentTarget,
+        ()=>db.from('nb01_references').delete().eq('notebook_id',book.id).eq('task_id',task.id).select('task_id').single())));
+      const previous=refs[refs.findIndex(ref=>ref.task_id===task.id)-1];
+      if(previous)menu.append(actionButton('Move reference up',event=>notebookWrite(event.currentTarget,
+        ()=>db.rpc('nb01_swap_order',{p_book:book.id,p_first:previous.task_id,p_second:task.id}))));
+      item.append(menu);
+    }
+    if(childRows.length){
+      const key=book.id+':'+task.id;
+      const group=makeEl('details',undefined,'nb01-children');
+      const filtered=notebookScope!=='Team'||Object.values(notebookFilters).some(Boolean)||book.mode==='automatic';
+      group.open=notebookTreeOpen.get(key)??filtered;
+      group.ontoggle=()=>{notebookTreeOpen.set(key,group.open);};
+      group.append(makeEl('summary','Subtasks'));
+      for(const child of childRows)append(child,group);
+      item.append(group);
+    }
+    target.append(item);
+  }
+  for(const task of ordered)if(!included.has(task.parent_id))append(task,body);
+  if(!matched.length)body.append(makeEl('p',candidates.length?'No tasks match this scope or filter.':'This notebook is empty.','muted'));
+  return panel;
+}
+
+function renderNotebookCanvas(){
+  const root=$('content');root.replaceChildren();
+  const tools=makeEl('div',undefined,'quickadd nb01-toolbar');
+  const tasks=notebookVisibleTasks();
+  const scopes=['My work','Team',...(permit('can_view_own')?['My requests']:[]),'Unallocated'];
+  if(!scopes.includes(notebookScope))notebookScope='My work';
+  const scopeField=notebookSelect(tools,'Scope',namedOptions(scopes),notebookScope,value=>{
+    notebookTreeOpen.clear();
+    notebookWrite(scopeField,()=>db.from('nb01_pilot').update({scope:value}).eq('user_id',notebookUserId).select('user_id').single());
+  });
+  notebookFilterFields(tools,tasks,notebookFilters,(key,value)=>{notebookFilters[key]=value;notebookTreeOpen.clear();render();});
+  tools.append(actionButton('Clear filters',()=>{notebookFilters={};notebookTreeOpen.clear();render();}),
+    actionButton('New notebook',()=>notebookEditor(null,tasks),'primary'),
+    actionButton('Use classic My Work',()=>{notebookLegacy=true;render();}));
+  root.append(tools);
+  if(!notebooks.length){
+    mountCapture(root,{key:'personal'});
+    root.append(makeEl('p','Create a notebook to organise the tasks you can already see.','muted'));
+    return;
+  }
+  if(notebookFocus&&!notebooks.some(book=>book.id===notebookFocus))notebookFocus='';
+  const canvas=makeEl('div',undefined,'nb01-canvas');
+  notebooks.forEach((book,index)=>{if(!notebookFocus||notebookFocus===book.id)canvas.append(notebookPanel(book,index,tasks));});
+  root.append(canvas);
 }
 
 function renderMyWork(){
@@ -526,8 +846,11 @@ function render(){
 const title=[...primaryNav,...secondaryNav].find(([key])=>key===view)?.[1]||view;
 const button=([key,label])=>'<button data-nav="'+key+'" class="'+(key===view?'active':'')+'"'+(key===view?' aria-current="page"':'')+'>'+label+'</button>';
 const secondary=secondaryNav.filter(([key])=>key==='Projects'||admin||(key==='RFQ Register'&&permit('can_rfq'))||(key==='RFP Register'&&permit('can_rfp')));
+const notebookNavigation=notebookPilot&&!notebookLegacy;
+const primary=notebookNavigation?primaryNav.filter(([key])=>key!=='Work Management'):primaryNav;
+if(notebookNavigation)secondary.unshift(['Work Management','Team list, table and calendar']);
 $('title').textContent=title;
-$('nav').innerHTML=primaryNav.map(button).join('')+'<hr><details id="moreNav" '+(moreOpen?'open':'')+'><summary>More</summary>'+
+$('nav').innerHTML=primary.map(button).join('')+'<hr><details id="moreNav" '+(moreOpen?'open':'')+'><summary>More</summary>'+
   secondary.map(button).join('')+'</details><button id="logout">Sign out</button>';
 $('moreNav').ontoggle=()=>{moreOpen=$('moreNav').open;};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
@@ -536,7 +859,14 @@ $('new').hidden=!permit('can_submit')||['Inbox','Archive','Users & Permissions',
 $('new').textContent=view==='My Work'?'+ Task form':'+ New task';
 $('metrics').hidden=view!=='Work Management'||teamView==='list';
 drawSpaceUnread();
-if(view==='My Work'){renderMyWork();return}
+if(view==='My Work'){
+  if(notebookPilot&&!notebookLegacy)renderNotebookCanvas();
+  else{
+    renderMyWork();
+    if(notebookPilot)$('content').prepend(actionButton('Open notebooks',()=>{notebookLegacy=false;render();}));
+  }
+  return;
+}
 if(view==='Inbox'){renderInbox();return}
 if(view==='Work Management'&&teamView==='list'){renderTeamList();return}
 let all=rows.filter(t=>!t.private&&!t.archived_at), live=all.filter(t=>!isMaster(t)&&openTask(t));
