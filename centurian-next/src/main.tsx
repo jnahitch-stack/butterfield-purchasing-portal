@@ -9,6 +9,8 @@ import { arrange, editTask, id, inScope, matches, reparent, workspaces, type Sta
 import { load, save } from './storage'
 import './style.css'
 
+const reviewOnly=import.meta.env.MODE==='business-review'
+
 function App() {
   const [state,setState]=useState(load)
   const {route:{view},navigate:setView}=useNavigation()
@@ -19,6 +21,7 @@ function App() {
   const [storageOk,setStorageOk]=useState(true)
   const [undo,setUndo]=useState<State>()
   const drafts=useRef(new Map<string,string>())
+  const [reviewFiles,setReviewFiles]=useState<Record<string,File[]>>({})
   useEffect(()=>setStorageOk(save(state)),[state])
   useEffect(()=>{
     const media=matchMedia('(max-width: 680px)')
@@ -72,6 +75,7 @@ function App() {
   const unread=state.events.filter(event=>!event.read&&event.kind!=='edit').length
   return <ApplicationShell view={view} navigate={setView} identity="Me" search={state.filters.search}
     setSearch={value=>{setView('My Work');setState({...state,filters:{...state.filters,search:value}})}} unread={unread}
+    modeLabel={reviewOnly?'Business review · Synthetic data · This browser only':undefined}
     status={storageOk?(alert||'Synthetic preview'):'Browser storage is unavailable. Changes will reset on reload.'}
     controls={undo&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>
       <div hidden={view!=='My Work'} className="desk-view">
@@ -83,16 +87,23 @@ function App() {
             fold:(task,pad)=>{const key=pad+':'+task;setState({...state,folded:state.folded.includes(key)?
               state.folded.filter(item=>item!==key):[...state.folded,key]})}}}/>
       </div>
-      {view==='Workspaces'&&<WorkspaceView state={state} workspace={workspace} setWorkspace={setWorkspace} open={setDrawer} commit={commit} drafts={drafts.current}/>}
+      {view==='Workspaces'&&<WorkspaceView state={state} workspace={workspace} setWorkspace={setWorkspace} open={setDrawer} commit={commit} drafts={drafts.current}
+        reviewFiles={reviewOnly?reviewFiles[workspace]||[]:undefined}
+        onReviewFiles={items=>setReviewFiles(current=>({...current,[workspace]:items}))}/>}
       {view==='Inbox'&&<Inbox state={state} open={setDrawer} commit={commit}/>}
     {selected&&<TaskDrawer key={selected.id} task={selected} state={state} open={setDrawer} commit={commit}
       close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current}/>}
   </ApplicationShell>
 }
-const mode=new URLSearchParams(location.search).get('mode')
-const live=import.meta.env.MODE==='calm-lake'
-const isStaging=mode==='staging'||mode==='desk-staging'||mode==='register-audit'
-const Staging=lazy(()=>import('./Staging'))
-createRoot(document.getElementById('root')!).render(live||isStaging
-  ? <Suspense fallback={<p>Opening Centurian…</p>}><Staging live={live} desk={live||mode!=='register-audit'}/></Suspense>
-  : <App/>)
+const root=createRoot(document.getElementById('root')!)
+if(reviewOnly){
+  root.render(<App/>)
+}else{
+  const mode=new URLSearchParams(location.search).get('mode')
+  const live=import.meta.env.MODE==='calm-lake'
+  const isStaging=mode==='staging'||mode==='desk-staging'||mode==='register-audit'
+  if(live||isStaging){
+    const Staging=lazy(()=>import('./Staging'))
+    root.render(<Suspense fallback={<p>Opening Centurian…</p>}><Staging live={live} desk={live||mode!=='register-audit'}/></Suspense>)
+  }else root.render(<App/>)
+}

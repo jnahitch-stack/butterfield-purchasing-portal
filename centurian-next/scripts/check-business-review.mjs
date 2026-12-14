@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright-core'
+
+if(!process.argv[2])throw new Error('Provide the packaged business review HTML file.')
+const browser=await chromium.launch({
+  executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+  args:['--no-sandbox']
+})
+try {
+  const page=await browser.newPage({viewport:{width:1440,height:930}})
+  const remoteRequests=[]
+  const errors=[]
+  page.on('request',request=>{if(/^https?:/.test(request.url()))remoteRequests.push(request.url())})
+  page.on('pageerror',error=>errors.push(error.message))
+  const url=/^https?:/.test(process.argv[2])?new URL(process.argv[2]):pathToFileURL(process.argv[2])
+  url.searchParams.set('mode','staging')
+  await page.goto(url.href)
+  const label=page.getByText('Business review · Synthetic data · This browser only',{exact:true})
+  await label.waitFor()
+  const nav=page.getByRole('navigation',{name:'Primary'})
+  assert.deepEqual(await nav.getByRole('button').allTextContents(),['My Work','Workspaces','Inbox'])
+  const pad=page.getByRole('region',{name:'Harbour Retail',exact:true})
+  const handle=pad.getByRole('button',{name:'Move notepad Harbour Retail'})
+  const before=await pad.boundingBox()
+  const grip=await handle.boundingBox()
+  assert.ok(before&&grip)
+  const x=grip.x+grip.width/2
+  const y=grip.y+grip.height/2
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+70,y+25,{steps:8})
+  await page.mouse.up()
+  const after=await pad.boundingBox()
+  assert.ok(after&&after.x>before.x+55)
+  await pad.getByRole('button',{name:'Assign Check supplier prices'}).click()
+  await page.getByRole('searchbox',{name:'Find a person'}).fill('Alex')
+  await page.getByRole('button',{name:'Alex Morgan',exact:true}).click()
+  assert.match(await pad.getByRole('button',{name:'Assign Check supplier prices'}).textContent(),/Alex Morgan$/)
+  await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
+  await page.getByRole('button',{name:'Chat',exact:true}).click()
+  await page.getByRole('textbox',{name:'Workspace message'}).fill('Review chat exercise')
+  await page.getByRole('button',{name:'Send',exact:true}).click()
+  await page.getByText('Review chat exercise',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Files',exact:true}).click()
+  await page.getByLabel('Add review files').setInputFiles({
+    name:'review-dummy.txt',mimeType:'text/plain',buffer:Buffer.from('Dummy review attachment')
+  })
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Download review-dummy.txt'}).click()
+  assert.equal((await download).suggestedFilename(),'review-dummy.txt')
+  await nav.getByRole('button',{name:'Inbox',exact:true}).click()
+  await page.getByText('Simulated notifications',{exact:true}).waitFor()
+  await label.waitFor()
+  await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
+  await page.getByRole('button',{name:'Files',exact:true}).click()
+  await page.getByRole('button',{name:'Remove review-dummy.txt',exact:true}).click()
+  assert.equal(await page.getByRole('button',{name:'Download review-dummy.txt'}).count(),0)
+  assert.deepEqual(errors,[])
+  assert.deepEqual(remoteRequests,/^https?:/.test(url.protocol)?[url.href]:[])
+  console.log('PASS: Chromium review package, persistent synthetic label, navigation, drag, inline allocation, chat, add/download/remove file and Inbox. Only the local HTML request.')
+}finally{
+  await browser.close()
+}

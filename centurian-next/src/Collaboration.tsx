@@ -25,24 +25,56 @@ function Messages({ messages, open }: { messages: Message[]; open: Props['open']
       {message.task && <button type="button" onClick={() => open(message.task!)}>Open referenced action</button>}</li>)}</ol>
 }
 
-export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts}: Props & {
-  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles}: Props & {
+  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
   const [reference, setReference] = useState('')
+  const [fileNotice,setFileNotice]=useState('')
+  function downloadReviewFile(file:File){
+    const url=URL.createObjectURL(file)
+    const link=document.createElement('a')
+    link.href=url
+    link.download=file.name
+    link.click()
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
   const [,setRevision] = useState(0)
   const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
   const chat = state.chats[workspace] || []
   const descriptor = workspaces.find(item => item.id === workspace)
   return <section className="simple-view">
-    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
+    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('');setFileNotice('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
     <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
     {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
       <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
       <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
-    </li>)}</ul>:tab==='Files'?<div className="file-list">{tasks.map(task=><SampleFile key={task.id} task={task}/>)}</div>:<>
+    </li>)}</ul>:tab==='Files'?<div className="file-list">
+      {reviewFiles&&onReviewFiles&&<section aria-label="Review files" className="discussion-form">
+        <h2>Try adding a file</h2>
+        <p>Use dummy files for this exercise. Files stay in this tab and are cleared when you reload.</p>
+        <label>Add review files <input type="file" multiple onChange={event=>{
+          const selected=Array.from(event.currentTarget.files||[])
+          const next=[...reviewFiles]
+          let skipped=false
+          for(const file of selected){
+            if(file.size>5*1024*1024||next.length>=10){skipped=true;continue}
+            next.push(file)
+          }
+          event.currentTarget.value=''
+          onReviewFiles(next)
+          setFileNotice(skipped?'Up to 10 files per workspace, with a 5 MB limit per file.':'')
+        }}/></label>
+        {fileNotice&&<p role="status">{fileNotice}</p>}
+        <ul>{reviewFiles.map((file,index)=><li key={index}>
+          <button type="button" onClick={()=>downloadReviewFile(file)}>Download {file.name}</button>
+          <button type="button" aria-label={'Remove '+file.name} onClick={()=>onReviewFiles(reviewFiles.filter((_,i)=>i!==index))}>Remove</button>
+        </li>)}</ul>
+      </section>}
+      {tasks.map(task=><SampleFile key={task.id} task={task}/>)}
+    </div>:<>
       <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={chat} open={open}/>
       <form className="discussion-form" onSubmit={event=>{
         event.preventDefault()

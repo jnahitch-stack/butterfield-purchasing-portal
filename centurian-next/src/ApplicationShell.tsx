@@ -36,9 +36,9 @@ export function useNavigation(){
   return {route,navigate}
 }
 
-export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,children}:{
+export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,modeLabel,children}:{
   view:View;navigate:(view:View)=>void;identity:string;search:string;setSearch:(value:string)=>void;
-  unread:number;status:ReactNode;controls?:ReactNode;children:ReactNode
+  unread:number;status:ReactNode;controls?:ReactNode;modeLabel?:string;children:ReactNode
 }){
   return <>
     <header className="topbar">
@@ -56,7 +56,7 @@ export function ApplicationShell({view,navigate,identity,search,setSearch,unread
       </div>
     </header>
     <main>
-      <div className="feedback"><span role="status" aria-live="polite">{status}</span>{controls}</div>
+      <div className="feedback">{modeLabel&&<strong className="chip">{modeLabel}</strong>}<span role="status" aria-live="polite">{status}</span>{controls}</div>
       {children}
     </main>
   </>
