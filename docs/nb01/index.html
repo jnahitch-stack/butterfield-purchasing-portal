@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centurian Notebook · NB-01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ee;color:#292727;font:15px system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{background:white;border:1px solid #c8c0b6;border-radius:5px;padding:.4rem .55rem}button{cursor:pointer}button[aria-pressed=true],.primary{background:#842d40;color:white;border-color:#842d40}:focus-visible{outline:3px solid #236988;outline-offset:2px}header,main{padding:1rem max(1rem,calc((100vw - 1460px)/2))}header{background:#fff;border-bottom:1px solid #dbd4ca;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header strong{color:#842d40;letter-spacing:.08em}nav,.toolbar,.panel-tools,.row,.meta{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}h1{font-size:1.65rem;margin:.2rem 0 .7rem}h2{font-size:1rem;margin:0;flex:1}.toolbar{margin-bottom:.9rem}.toolbar label{display:grid;gap:.2rem;font-size:.8rem}.canvas{display:flex;flex-wrap:wrap;gap:.8rem;align-items:flex-start}.panel{background:#fff;border:1px solid #dbd4ca;border-radius:8px;min-width:0;flex:1 1 min(100%,var(--width,390px));overflow-wrap:anywhere}.panel-head{padding:.65rem .8rem;background:#faf7f3;border-bottom:1px solid #e4ddd5}.panel-body{padding:.6rem .8rem}.row{padding:.34rem 0;border-bottom:1px solid #ede7e0;gap:.32rem}.row input[type=checkbox]{width:1.1rem;height:1.1rem;margin:0}.row strong{flex:1 1 12rem}.row button,.row select,.row input[type=date],.panel-tools button{font-size:.79rem;padding:.24rem .35rem}.meta,.note{font-size:.78rem;color:#605952}.meta{margin:.12rem 0 .38rem 1.45rem}.nested{padding-left:.65rem;border-left:1px solid #dbd4ca;margin-left:.5rem}.context{color:#625c54}.capture{display:flex;gap:.35rem;margin:.6rem 0}.capture textarea{flex:1;min-width:0;resize:vertical}.capture-options{margin-bottom:.5rem}.capture-options label{font-size:.8rem}dialog{margin:0 0 0 auto;height:100%;max-height:100%;width:min(470px,100%);max-width:100%;border:0;border-left:1px solid #dbd4ca;padding:1.2rem}dialog::backdrop{background:#28202245}dialog textarea{width:100%}.overdue{color:#913043}.urgent{font-weight:700;color:#913043}.spacer{flex:1}.status{min-height:1.35rem}.preview{color:#605952;font-size:.8rem}@media(max-width:640px){.canvas{display:block}.panel{margin-bottom:.8rem}.row strong{flex-basis:70%}header{gap:.5rem}nav{width:100%}}
+</style>
+<header><strong>CENTURIAN</strong><nav id="nav" aria-label="Primary"></nav><span class="spacer"></span><span class="preview">NB-01 · Synthetic prototype</span></header>
+<main><h1 id="title"></h1><div id="controls" class="toolbar"></div><div id="feedback" class="status" role="status"></div><div id="canvas" class="canvas"></div></main>
+<dialog id="drawer" aria-label="Notebook details"></dialog>
+<script>
+const people=['Me','Alex Morgan','Sam Taylor','Unallocated'];
+const jobs=['Harbour Retail · Leeds','Harbour Retail · York','Ridge Offices · Bristol'];
+const departments=['Estimating','Procurement','Projects'];
+const seed={scope:'Team',tasks:[
+ {id:'T01',text:'Issue tender',job:jobs[0],owner:people[0],dept:departments[0],due:'2026-12-18'},
+ {id:'T02',parent:'T01',text:'Check supplier prices',job:jobs[0],owner:people[1],dept:departments[0],due:'2026-12-16'},
+ {id:'T03',parent:'T01',text:'Confirm survey allowance',job:jobs[0],owner:people[2],dept:departments[0],done:true},
+ {id:'T04',text:'Review revised drawings',job:jobs[1],owner:people[1],dept:departments[2]},
+ {id:'T05',text:'Confirm delivery dates',job:jobs[2],owner:people[3],dept:departments[1]},
+ {id:'T06',text:'Call back about the samples',owner:people[0],dept:departments[0]}
+],books:[
+ {id:'B01',name:'Harbour Retail · Leeds',mode:'automatic',job:jobs[0]},
+ {id:'B02',name:'Quotes',mode:'automatic',dept:departments[0]},
+ {id:'B03',name:'My scratchpad',mode:'manual',refs:['T06']}
+],comments:{T02:['Sam Taylor: Supplier response expected tomorrow.']},events:[]};
+const storageKey='centurian-nb01-demo-v1';
+let state;
+try{state=JSON.parse(localStorage.getItem(storageKey))||structuredClone(seed);}catch{state=structuredClone(seed);}
+let view='My Work',job=jobs[0],focus='',globalFilters={},expanded=new Set(['T01']);
+const drafts=new Map(),openOptions=new Set();
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
+function button(text,run,cls){const b=el('button',text,cls);b.type='button';b.onclick=run;return b;}
+function select(label,choices,value,change){
+ const wrap=el('label',label+' '),s=el('select');
+ for(const [key,text] of choices)s.append(new Option(text,key));
+ s.value=value||'';s.onchange=()=>change(s.value);wrap.append(s);return wrap;
+}
+const options=values=>values.map(x=>[x,x]);
+const today=()=>new Date().toISOString().slice(0,10);
+function persist(message){
+ try{localStorage.setItem(storageKey,JSON.stringify(state));}
+ catch{message='Browser storage is unavailable. Changes will reset on reload.';}
+ render();if(message)$('feedback').textContent=message;
+}
+function task(id){return state.tasks.find(t=>t.id===id);}
+function status(t){const children=state.tasks.filter(c=>c.parent===t.id);return (children.length?children.every(c=>status(c)==='Complete'):t.done)?'Complete':'Open';}
+function matches(t,definition){
+ return (!definition.job||t.job===definition.job)&&(!definition.owner||t.owner===definition.owner)
+  &&(!definition.dept||t.dept===definition.dept)&&(!definition.status||status(t)===definition.status);
+}
+function inScope(t){return state.scope==='Team'||(state.scope==='My work'&&t.owner==='Me')||
+ (state.scope==='Unallocated'&&t.owner==='Unallocated')||(state.scope==='My requests'&&t.requester==='Me'&&t.owner!=='Me');}
+function record(t,updates){
+ const reassigned=updates.owner&&updates.owner!==t.owner;
+ if(reassigned){t.requester||='Me';state.events.unshift(t.text+' assigned to '+updates.owner);}
+ Object.assign(t,updates);persist('Saved '+t.text+'.');
+}
+function row(t,matching,included,book,depth=0){
+ const section=el('section',undefined,depth?'nested':'');
+ const children=state.tasks.filter(c=>c.parent===t.id),isMatch=matching.has(t.id);
+ const line=el('div',undefined,'row');
+ if(children.length){
+   const toggle=button(expanded.has(t.id)?'▾':'▸',()=>{expanded.has(t.id)?expanded.delete(t.id):expanded.add(t.id);render();});
+   toggle.setAttribute('aria-label','Toggle children of '+t.text);toggle.setAttribute('aria-expanded',expanded.has(t.id));
+   line.append(toggle);
+ }else if(isMatch){
+   const done=el('input');done.type='checkbox';done.checked=Boolean(t.done);
+   done.setAttribute('aria-label',(t.done?'Reopen ':'Complete ')+t.text);
+   done.onchange=()=>record(t,{done:done.checked});line.append(done);
+ }
+ const name=el('strong',t.text,isMatch?'':'context');line.append(name);
+ if(children.length){
+   const complete=children.filter(c=>status(c)==='Complete').length;
+   line.append(el('small',complete+'/'+children.length+' complete'));
+ }
+ if(isMatch){
+   line.append(select('Owner',options(people),t.owner,v=>record(t,{owner:v})));
+   const date=el('input');date.type='date';date.value=t.due||'';
+   date.setAttribute('aria-label','Due date for '+t.text);
+   date.onchange=()=>record(t,{due:date.value});line.append(date);
+   line.append(button('Discussion'+(state.comments[t.id]?.length?' ('+state.comments[t.id].length+')':''),()=>discussion(t)));
+   line.append(button('Add child',()=>{
+     const bookId=section.closest('[data-book]')?.dataset.book;
+     expanded.add(t.id);render();
+     document.querySelector('[data-book="'+CSS.escape(bookId)+'"] [data-capture="'+CSS.escape(t.id)+'"]')?.focus();
+   }));
+   line.append(button('Edit',()=>{
+      const input=el('input');input.value=t.text;input.setAttribute('aria-label','Action text');
+      name.replaceWith(input);input.focus();input.select();
+      input.onkeydown=e=>{if(e.key==='Enter'&&input.value.trim())record(t,{text:input.value.trim()});if(e.key==='Escape')render();};
+   }));
+ }
+ section.append(line);
+ const context=el('div',undefined,'meta');
+ if(t.job)context.append(button(t.job,()=>{job=t.job;view='Workspaces';render();}));
+ else context.append(el('span','Standalone'));
+ context.append(el('span',t.dept+' · '+t.owner));
+ if(t.due)context.append(el('span',t.due,t.due<today()&&status(t)==='Open'?'overdue':''));
+ if(!isMatch)context.append(el('span','Master task context'));
+ if(children.some(c=>!included.has(c.id)))context.append(el('span','Other actions hidden by filters'));
+ if(book.mode==='manual'&&book.refs.includes(t.id)){
+   context.append(button('Remove reference',()=>{book.refs=book.refs.filter(id=>id!==t.id);persist('Reference removed. Action remains.');}));
+   const move=button('Move reference up',()=>{
+     const index=book.refs.indexOf(t.id);
+     [book.refs[index-1],book.refs[index]]=[book.refs[index],book.refs[index-1]];persist();
+   });
+   move.disabled=book.refs[0]===t.id;context.append(move);
+ }
+ section.append(context);
+ if(expanded.has(t.id)){
+   for(const child of children)if(included.has(child.id))section.append(row(child,matching,included,book,depth+1));
+   section.append(capture(null,t));
+ }
+ return section;
+}
+function capture(book,parent){
+ const key=parent?.id||book.id,form=el('form',undefined,'capture');
+ const input=el('textarea');input.rows=1;input.placeholder=parent?'Add a child action…':'Write an action…';
+ input.setAttribute('aria-label',parent?'Child action for '+parent.text:'Quick entry in '+book.name);
+ input.dataset.capture=key;input.value=drafts.get(key)||'';input.oninput=()=>drafts.set(key,input.value);
+ const settings=el('details',undefined,'capture-options');settings.open=openOptions.has(key);
+ settings.ontoggle=()=>settings.open?openOptions.add(key):openOptions.delete(key);
+ settings.append(el('summary','Entry defaults'));
+ const defaults={job:parent?.job||book?.job||'',owner:'Me',dept:parent?.dept||book?.dept||'Estimating',due:''};
+ settings.append(select('Workspace',[['','Standalone'],...options(jobs)],defaults.job,v=>defaults.job=v),
+   select('Owner',options(people),defaults.owner,v=>defaults.owner=v));
+ const date=el('input');date.type='date';date.setAttribute('aria-label','New action due date');
+ date.onchange=()=>defaults.due=date.value;settings.append(date);
+ form.append(input,el('button','Add','primary'));form.onsubmit=e=>{
+   e.preventDefault();
+   const bookId=form.closest('[data-book]')?.dataset.book;
+   const lines=input.value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return;
+   const newTasks=lines.filter(l=>l.length<=300).map(text=>({id:crypto.randomUUID(),text,parent:parent?.id,...defaults,
+     job:parent?parent.job:defaults.job,requester:'Me'}));
+   const failed=lines.filter(l=>l.length>300);
+   state.tasks.push(...newTasks);
+   if(book?.mode==='manual')book.refs.push(...newTasks.map(t=>t.id));
+   drafts.set(key,failed.join('\n'));
+   const outside=newTasks.some(t=>!matches(t,globalFilters)||(book&&book.mode==='automatic'&&!matches(t,book))||!inScope(t));
+   persist(newTasks.length+' saved.'+(outside?' Some actions are outside this view. Find them in Team with filters cleared.':'')+
+     (failed.length?' '+failed.length+' still in the box (300-character limit).':''));
+   document.querySelector('[data-book="'+CSS.escape(bookId)+'"] [data-capture="'+CSS.escape(key)+'"]')?.focus();
+ };
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}};
+ const holder=el('div');holder.append(form);if(!parent)holder.append(settings);return holder;
+}
+function discussion(t){
+ const drawer=$('drawer');drawer.replaceChildren(el('h2',t.text),el('p',(t.job||'Standalone')+' · '+t.id));
+ drawer.append(button('Close',()=>drawer.close()));
+ if(t.job)drawer.append(button('Open workspace',()=>{drawer.close();job=t.job;view='Workspaces';render();}));
+ for(const text of state.comments[t.id]||[])drawer.append(el('p',text));
+ const box=el('textarea');box.setAttribute('aria-label','Discussion message');box.value=drafts.get('comment-'+t.id)||'';
+ box.oninput=()=>drafts.set('comment-'+t.id,box.value);
+ drawer.append(box,button('Send in demo',()=>{
+   if(!box.value.trim())return;
+   (state.comments[t.id]||=[]).push('Me: '+box.value.trim());drafts.delete('comment-'+t.id);
+   persist();discussion(t);
+ }));
+ if(!drawer.open)drawer.showModal();
+}
+function bookEditor(book){
+ const drawer=$('drawer'),candidate=book?structuredClone(book):{id:crypto.randomUUID(),mode:'manual',refs:[]};
+ drawer.replaceChildren(el('h2',book?'Notebook settings':'New notebook'));
+ const form=el('form'),name=el('input');name.required=true;name.maxLength=80;name.value=candidate.name||'';name.placeholder='Notebook name';
+ name.setAttribute('aria-label','Notebook name');
+ form.append(name,select('Type',options(['manual','automatic']),candidate.mode,v=>candidate.mode=v),
+   select('Workspace',[['','Any workspace'],...options(jobs)],candidate.job,v=>candidate.job=v),
+   select('Department',[['','Any department'],...options(departments)],candidate.dept,v=>candidate.dept=v),
+   select('Owner',[['','Anyone'],...options(people)],candidate.owner,v=>candidate.owner=v),
+   el('button','Save notebook','primary'),button('Cancel',()=>drawer.close()));
+ form.onsubmit=e=>{e.preventDefault();candidate.name=name.value.trim();if(!candidate.name)return;
+   if(book)Object.assign(book,candidate);else state.books.push(candidate);drawer.close();persist('Notebook saved.');};
+ drawer.append(form);drawer.showModal();
+}
+function addExisting(book){
+ const drawer=$('drawer'),search=el('input'),results=el('div');
+ search.placeholder='Find an action';search.setAttribute('aria-label','Find an action');
+ function draw(){
+  results.replaceChildren();
+  for(const t of state.tasks.filter(t=>!book.refs.includes(t.id)&&[t.text,t.job].join(' ').toLowerCase().includes(search.value.toLowerCase()))){
+   const line=el('p',t.text+' ');
+   line.append(button('Add reference',()=>{book.refs.push(t.id);drawer.close();persist('Reference added.');}));
+   for(const source of state.books.filter(b=>b.mode==='manual'&&b.refs.includes(t.id))){
+    line.append(button('Move from '+source.name,()=>{
+      source.refs=source.refs.filter(id=>id!==t.id);book.refs.push(t.id);drawer.close();persist('Reference moved.');
+    }));
+   }
+   results.append(line);
+  }
+ }
+ drawer.replaceChildren(el('h2','Add existing action'),search,results,button('Close',()=>drawer.close()));
+ search.oninput=draw;draw();drawer.showModal();
+}
+function panel(book,workspace=false){
+ const card=el('section',undefined,'panel');card.dataset.book=book.id;card.style.setProperty('--width',(book.width||390)+'px');
+ const head=el('div',undefined,'panel-head panel-tools');head.append(el('h2',book.name));
+ if(!workspace){
+   const index=state.books.indexOf(book);
+   head.append(button(book.collapsed?'Expand':'Collapse',()=>{book.collapsed=!book.collapsed;persist();}),
+    button(focus===book.id?'Show all':'Focus',()=>{focus=focus===book.id?'':book.id;render();}),
+    button('Settings',()=>bookEditor(book)));
+   const left=button('←',()=>{[state.books[index-1],state.books[index]]=[book,state.books[index-1]];persist();});
+   left.disabled=index===0;left.setAttribute('aria-label','Move '+book.name+' left');
+   const right=button('→',()=>{[state.books[index+1],state.books[index]]=[book,state.books[index+1]];persist();});
+   right.disabled=index===state.books.length-1;right.setAttribute('aria-label','Move '+book.name+' right');
+   head.append(left,right,select('Width',[[320,'Narrow'],[390,'Standard'],[570,'Wide']],book.width||390,v=>{book.width=Number(v);persist();}),
+    button('Remove notebook',()=>{state.books=state.books.filter(b=>b!==book);focus='';persist('Notebook removed. Actions remain.');}));
+ }
+ card.append(head);if(book.collapsed)return card;
+ const body=el('div',undefined,'panel-body');
+ body.append(capture(book));
+ if(book.mode==='manual')body.append(button('Add existing action',()=>addExisting(book)));
+ const references=new Set(book.refs||[]);
+ function belongs(t){
+   for(let candidate=t;candidate;candidate=task(candidate.parent))if(references.has(candidate.id))return true;
+   return false;
+ }
+ const candidates=book.mode==='manual'
+   ? [...new Set([...book.refs.map(task).filter(Boolean),...state.tasks.filter(belongs)])]
+   : state.tasks.filter(t=>matches(t,book));
+ const matched=candidates.filter(t=>(workspace||inScope(t))&&matches(t,globalFilters));
+ const matching=new Set(matched.map(t=>t.id)),included=new Set(matching);
+ for(const t of matched){
+   for(let parent=task(t.parent);parent&&!included.has(parent.id);parent=task(parent.parent))included.add(parent.id);
+ }
+ const order=[...new Set([...candidates,...state.tasks])];
+ for(const t of order.filter(t=>included.has(t.id)&&!included.has(t.parent))){
+   body.append(row(t,matching,included,book));
+ }
+ if(!matched.length)body.append(el('p',candidates.length?'No actions match these filters.':'This notebook is empty.','note'));
+ card.append(body);return card;
+}
+function render(){
+ const nav=$('nav'),controls=$('controls'),canvas=$('canvas');
+ nav.replaceChildren();controls.replaceChildren();canvas.replaceChildren();$('title').textContent=view;
+ for(const label of ['My Work','Workspaces','Inbox']){
+   const item=button(label,()=>{view=label;render();});item.setAttribute('aria-pressed',label===view);nav.append(item);
+ }
+ if(view==='Inbox'){
+   for(const event of state.events)canvas.append(el('p',event));
+   if(!state.events.length)canvas.append(el('p','No demo assignments yet.'));return;
+ }
+ if(view==='Workspaces'){
+   controls.append(select('Workspace',options(jobs),job,value=>{job=value;render();}));
+   canvas.append(panel({id:'workspace-'+job,name:job,mode:'automatic',job},true));return;
+ }
+ const global=(label,key,choices)=>{
+   controls.append(select(label,[['','All '+label.toLowerCase()+'s'],...options(choices)],globalFilters[key],v=>{
+     globalFilters[key]=v;
+     for(const t of state.tasks)if(t.parent&&matches(t,globalFilters)){
+       for(let parent=task(t.parent);parent;parent=task(parent.parent))expanded.add(parent.id);
+     }
+     render();
+   }));
+ };
+ controls.append(select('Scope',options(['My work','Team','My requests','Unallocated']),state.scope,v=>{state.scope=v;persist();}));
+ global('Workspace','job',jobs);global('Person','owner',people);global('Department','dept',departments);global('Status','status',['Open','Complete']);
+ controls.append(button('Clear filters',()=>{globalFilters={};render();}),button('New notebook',()=>bookEditor(),'primary'));
+ for(const book of state.books.filter(b=>!focus||b.id===focus))canvas.append(panel(book));
+}
+render();
+</script>
+</html>
