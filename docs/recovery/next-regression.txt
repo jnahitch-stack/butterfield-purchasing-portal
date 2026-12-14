@@ -13,28 +13,28 @@ rendering chunks...
 computing gzip size...
 dist/index.html                    0.40 kB │ gzip:  0.27 kB
 dist/assets/index-CzrxdKpn.css    16.96 kB │ gzip:  4.47 kB
-dist/assets/Staging-CUTd0Dy8.js  188.14 kB │ gzip: 50.83 kB
-dist/assets/index-CJc09yEx.js    263.21 kB │ gzip: 84.06 kB
-✓ built in 2.71s
+dist/assets/Staging-DghFbBgQ.js  189.27 kB │ gzip: 51.15 kB
+dist/assets/index-DGCLLhsW.js    265.56 kB │ gzip: 84.74 kB
+✓ built in 2.24s
 npm notice
 npm notice New major version of npm available! 11.19.1 -> 12.2.3
 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
 npm notice To update run: npm install -g npm@12.2.3
 npm notice
 ▶ desk, direct manipulation, canonical updates and context
-  ✔ pointer movement and continuous resizing persist on reload (4655.842801ms)
-  ✔ inline creation, repeated capture, multiline paste and rename (1439.633334ms)
-  ✔ real reorder, cancellation, cross-pad move, link and undo (1865.238591ms)
-  ✔ pointer nesting, cycle rejection, keyboard outdent and inline child capture (1133.962962ms)
-  ✔ one task updates across notebooks and workspace; filtering retains master (1260.620952ms)
-  ✔ automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox (1790.218185ms)
-✔ desk, direct manipulation, canonical updates and context (13028.517462ms)
-✔ mobile touch move, resize and task reorder plus keyboard resize (1664.458098ms)
-✔ keyboard link, reference removal and pointer autoscroll (1390.973235ms)
-✔ CN-02 palettes persist independently and semantic task styles stay readable (5193.270152ms)
-✔ CN-02 mobile focused layout at 390 and 320 pixels (876.144167ms)
-✔ staging register is read-only and connected desk edits canonical tasks (5964.895451ms)
-✔ staging adapter blocks the live project before sign-in or any outbound request (770.465314ms)
+  ✔ pointer movement and continuous resizing persist on reload (1844.392769ms)
+  ✔ inline creation, repeated capture, multiline paste and rename (712.06571ms)
+  ✔ real reorder, cancellation, cross-pad move, link and undo (1549.112034ms)
+  ✔ pointer nesting, cycle rejection, keyboard outdent and inline child capture (961.644747ms)
+  ✔ one task updates across notebooks and workspace; filtering retains master (668.057714ms)
+  ✔ automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox (1608.768681ms)
+✔ desk, direct manipulation, canonical updates and context (7908.745538ms)
+✔ mobile touch move, resize and task reorder plus keyboard resize (1310.273589ms)
+✔ keyboard link, reference removal and pointer autoscroll (1116.078018ms)
+✔ CN-02 palettes persist independently and semantic task styles stay readable (4831.173546ms)
+✔ CN-02 mobile focused layout at 390 and 320 pixels (963.410031ms)
+✔ staging register is read-only and connected desk edits canonical tasks (7534.791985ms)
+✔ staging adapter blocks the live project before sign-in or any outbound request (760.510462ms)
 ℹ tests 13
 ℹ suites 0
 ℹ pass 13
@@ -42,7 +42,7 @@ npm notice
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 29761.969238
+ℹ duration_ms 25125.052515
 npm notice
 npm notice New major version of npm available! 11.19.1 -> 12.2.3
 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3

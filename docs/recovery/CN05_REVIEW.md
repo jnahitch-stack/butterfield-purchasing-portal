@@ -1,5 +1,7 @@
 # CN-05 recovery review
 
+For the current build and review findings, see the [independent review response](CN05_INDEPENDENT_REVIEW_RESPONSE.md). The sections below record the first checkpoint.
+
 **Release verdict — held for independent review.** This PR recovers the shared shell and several connected workflows. It does not certify feature parity or approve rollout.
 
 ## Verified baseline and impact
