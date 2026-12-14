@@ -1,6 +1,6 @@
 # Centurian Next · Calm Lake rollout
 
-The production build is generated with `npm --prefix centurian-next run build:calm-lake`. It packages the authenticated Next desk and existing public Supabase connection configuration into `centurian-live/`, the asset directory for the existing Calm Lake Worker. Its root always opens the connected desk, including when a preview query parameter is supplied. The build reuses the existing database and does not apply migrations. Use the previous Cloudflare deployment to roll back the application. Programme management, formal approval screens and access to archived tasks remain outside this release.
+The production build is generated with `npm --prefix centurian-next run build:calm-lake`. It packages the authenticated Next desk and existing public Supabase connection configuration into `centurian/release/`, the asset directory for the existing Calm Lake Worker. Its root always opens the connected desk, including when a preview query parameter is supplied. The build reuses the existing database and does not apply migrations. Use the previous Cloudflare deployment to roll back the application. Programme management, formal approval screens and access to archived tasks remain outside this release.
 
 ## Historical staging checkpoint
 
