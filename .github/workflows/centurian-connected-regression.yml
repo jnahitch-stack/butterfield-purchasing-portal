@@ -1,0 +1,58 @@
+name: Centurian connected regression
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths:
+      - '.github/workflows/centurian-connected-regression.yml'
+      - 'tests/connected/**'
+      - 'tests/fixtures/rev-3.9.10.sql'
+      - 'centurian-next/**'
+      - 'supabase/migrations/**'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: centurian-connected-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  connected:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dev/cn05-release-recovery')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.14.0'
+      - name: Check runner resources
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker_root=$(docker info --format '{{.DockerRootDir}}')
+          available=$(sudo df -Pk "$docker_root" | awk 'NR==2 {print $4}')
+          printf 'Docker available KiB: %s\n' "$available"
+          test "$available" -ge 8388608 || { echo 'Insufficient Docker disk headroom for local Supabase'; exit 1; }
+      - name: Install locked dependencies and Chromium
+        run: |
+          npm ci
+          npm --prefix centurian-next ci
+          npx --no-install playwright-core install --with-deps chromium
+          npm --prefix centurian-next run build
+      - name: Run against disposable Supabase
+        run: bash tests/connected/run.sh
+      - name: Attach sanitized result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: connected-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/centurian-connected-results.txt
+          if-no-files-found: ignore
+          retention-days: 7

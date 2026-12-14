@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { chromium } from 'playwright-core'
+import { createClient } from '../../centurian-next/node_modules/@supabase/supabase-js/dist/index.mjs'
+
+const status=JSON.parse(await readFile(process.env.CN05_STATUS,'utf8'))
+const origin=new URL(status.API_URL)
+assert.equal(origin.origin,'http://127.0.0.1:54321','Use only the disposable local API')
+assert.equal(process.env.CN05_DB,'supabase_db_cn05-regression')
+assert.match(status.PUBLISHABLE_KEY||'',/^sb_publishable_/,'Local publishable key required')
+const adminKey=status.SECRET_KEY||status.SERVICE_ROLE_KEY
+assert.ok(adminKey,'Local Auth Admin credential required')
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{fetch:(input,init)=>fetch(input,{...init,redirect:'error'})}}
+const api=key=>createClient(origin.origin,key,options)
+const admin=api(adminKey)
+const anon=api(status.PUBLISHABLE_KEY)
+function result(response,label){
+  assert.ok(!response.error,label)
+  return response.data
+}
+function sql(query){
+  execFileSync('docker',['exec','-i',process.env.CN05_DB,'psql','-X','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],
+    {input:query,stdio:['pipe','ignore','ignore']})
+}
+
+const prefix='cn05-fixture-'+randomBytes(6).toString('hex')
+const roles={}
+for(const role of ['owner','member','admin','nonmember','inactive']){
+  const email=prefix+'-'+role+'@butterfieldsigns.co.uk'
+  const password=randomBytes(32).toString('base64url')
+  const account=result(await admin.auth.admin.createUser({email,password,email_confirm:true}), 'create synthetic '+role)
+  const client=api(status.PUBLISHABLE_KEY)
+  result(await client.auth.signInWithPassword({email,password}),'sign in synthetic '+role)
+  roles[role]={email,password,id:account.user.id,client}
+}
+const {owner,member,nonmember,inactive}=roles
+sql(`insert into public.task_departments(name) values ('General') on conflict do nothing;
+insert into public.task_types(name) values ('Task') on conflict do nothing;
+insert into public.task_admins(email) values ('${roles.admin.email}');
+insert into public.task_members(email,display_name,active,can_submit,can_subtasks,can_view_own,can_edit_own,can_complete,can_allocate,view_departments,edit_departments)
+values ${Object.entries(roles).map(([role,row])=>`('${row.email}','${role}',${role!=='inactive'},true,true,true,true,true,true,array['General'],array['General'])`).join(',')};`)
+assert.equal(result(await roles.admin.client.rpc('task_admin'),'administrator check'),true)
+assert.equal(result(await inactive.client.rpc('company_user'),'inactive entitlement check'),false)
+for(const bucket of ['centurian-project-files','task-evidence']){
+  result(await admin.storage.createBucket(bucket,{public:false}),'create private test bucket')
+}
+const space=randomUUID()
+const task=randomUUID()
+const taskName='Connected synthetic action'
+assert.equal(result(await owner.client.rpc('create_workspace',{p_id:space,p_name:'Connected synthetic workspace'}),'create workspace'),space)
+sql(`insert into public.centurian_space_members(space_id,email) values ('${space}','${member.email}');`)
+
+const server=createServer(async (request,response)=>{
+  const path=new URL(request.url,'http://127.0.0.1').pathname
+  if(path==='/staging-config.json'){
+    response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({url:origin.origin,publishableKey:status.PUBLISHABLE_KEY}))
+    return
+  }
+  if(path!=='/'&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path)){response.writeHead(404).end();return}
+  try{
+    const data=await readFile(join(process.env.CN05_REPO,'centurian-next','dist',path==='/'?'index.html':path))
+    response.writeHead(200,{'Content-Type':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':'text/html'}).end(data)
+  }catch{response.writeHead(404).end()}
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+const url='http://127.0.0.1:'+server.address().port+'/?mode=staging'
+const browser=await chromium.launch({args:['--no-sandbox']})
+async function pageFor(role){
+  const context=await browser.newContext()
+  const page=await context.newPage()
+  page.setDefaultTimeout(10000)
+  await page.goto(url)
+  await page.getByLabel('Email',{exact:true}).fill(role.email)
+  await page.getByLabel('Password',{exact:true}).fill(role.password)
+  await page.getByRole('button',{name:'Sign in to staging',exact:true}).click()
+  await page.getByRole('navigation',{name:'Primary'}).waitFor()
+  return page
+}
+try{
+  const pageA=await pageFor(owner)
+  const pageB=await pageFor(member)
+  assert.notEqual(pageA.context(),pageB.context())
+  const details=pageB.getByRole('button',{name:'Open details for '+taskName})
+  const path=space+'/'+owner.id+'/fixture.png'
+  await test('anonymous task denial and owner writes through real RPC and Storage',async()=>{
+    assert.ok((await anon.from('tasks').select('id').limit(0)).error)
+    assert.ok((await nonmember.client.from('centurian_spaces').select('id').eq('id',space)).data?.length===0)
+    assert.equal(result(await owner.client.rpc('capture_task',{p_id:task,p_description:taskName,p_department:'General',
+      p_project:space,p_parent:null,p_assignee:member.email,p_due:null}),'capture canonical task'),task)
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==','base64')
+    result(await owner.client.storage.from('centurian-project-files').upload(path,png,{contentType:'image/png'}),'upload private attachment')
+    result(await owner.client.rpc('centurian_send_to_space',{p_space:space,p_submission:randomUUID(),p_body:'Connected synthetic file',
+      p_files:[{object_path:path,file_name:'fixture.png',mime_type:'image/png',size_bytes:png.length}],p_reply:null}),'publish workspace file')
+    result(await member.client.storage.from('centurian-project-files').download(path),'member downloads before revocation')
+    assert.ok((await nonmember.client.storage.from('centurian-project-files').download(path)).error)
+  })
+  await test('second session discovers the newly created canonical task without manual refresh',async()=>{
+    await details.waitFor({timeout:36000})
+  })
+  await test('revocation denies task and file access and clears drawer, draft and preview',async()=>{
+    // Establish the starting state even if the independent refresh assertion failed.
+    await pageB.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    await details.click()
+    await pageB.getByRole('textbox',{name:'Message',exact:true}).fill('Private unsent fixture draft')
+    await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Workspaces'}).click()
+    await pageB.getByLabel('Workspace',{exact:true}).selectOption(space)
+    await pageB.getByRole('button',{name:'Files',exact:true}).click()
+    await pageB.getByRole('button',{name:'fixture.png',exact:true}).first().click()
+    await pageB.getByRole('region',{name:'Attachment preview'}).waitFor()
+    sql(`update public.tasks set owner='${owner.email}' where id='${task}';
+      update public.task_members set view_departments='{}' where email='${member.email}';
+      delete from public.centurian_space_members where space_id='${space}' and email='${member.email}';`)
+    assert.deepEqual(result(await member.client.from('tasks').select('id').eq('id',task),'query revoked task'),[])
+    assert.ok((await member.client.storage.from('centurian-project-files').download(path)).error)
+    await pageB.getByRole('region',{name:'Attachment preview'}).waitFor({state:'hidden',timeout:36000})
+    await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work'}).click()
+    assert.equal(await details.count(),0,'revoked task is absent from the canonical register')
+    assert.equal(await pageB.getByText('Private unsent fixture draft',{exact:true}).count(),0)
+  })
+  await test('Inbox renders notifications beyond the first REST page',async()=>{
+    sql(`insert into public.task_notifications(task_id,recipient) select '${task}','${member.email}' from generate_series(1,105);`)
+    await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Inbox'}).click()
+    await pageB.getByRole('button',{name:'Refresh inbox'}).click()
+    const inbox=pageB.getByRole('region',{name:'Inbox',exact:true})
+    await inbox.getByRole('listitem').nth(104).waitFor()
+    assert.ok(await inbox.getByRole('listitem').count()>=105)
+  })
+}finally{
+  await browser.close()
+  await new Promise(resolve=>server.close(resolve))
+}
