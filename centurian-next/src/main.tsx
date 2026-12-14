@@ -105,8 +105,9 @@ function App() {
       close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current}/>}
   </>
 }
-const isStaging=new URLSearchParams(location.search).get('mode')==='staging'
+const mode=new URLSearchParams(location.search).get('mode')
+const isStaging=mode==='staging'||mode==='desk-staging'
 const Staging=lazy(()=>import('./Staging'))
 createRoot(document.getElementById('root')!).render(isStaging
-  ? <Suspense fallback={<p>Opening staging…</p>}><Staging/></Suspense>
+  ? <Suspense fallback={<p>Opening staging…</p>}><Staging desk={mode==='desk-staging'}/></Suspense>
   : <App/>)

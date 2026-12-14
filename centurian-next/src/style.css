@@ -192,3 +192,7 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .staging-children{margin-left:var(--space-4);border-left:1px solid var(--line);padding-left:var(--space-3)}
 .staging-task{padding:var(--space-2) 0;border-bottom:1px solid var(--line)}
 .staging-task .task-meta{padding:var(--space-1) 0 0}
+.connected-main{display:flex;flex-direction:column;flex:1;min-height:0}
+.connected-main>h1,.connected-main>.button-pair,.connected-main>[role=alert]{margin:var(--space-1) var(--space-4)}
+.connected-main>h1{font-size:18px}
+.connected-main .desk-scroll{flex:1;min-height:12rem}

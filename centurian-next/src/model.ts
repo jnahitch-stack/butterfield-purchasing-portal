@@ -1,22 +1,25 @@
 import type { PadColour, Priority } from './design'
 
-export type Person = 'Me' | 'Alex Morgan' | 'Sam Taylor' | 'Unallocated'
+export type Person = string
 export type Scope = 'My Work' | 'Team' | 'My Requests' | 'Unallocated'
 export type Status = 'Open' | 'Complete'
 export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
 export type Message = { id: string; author: string; text: string; task?: string }
-export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
+export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour }
-export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[] }
+export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[]; directory?: Directory }
+export type Directory = {people:{id:string;name:string}[];workspaces:{id:string;name:string;detail:string}[];departments:string[]}
+export function personName(person: string, directory?:Directory){return directory?.people.find(row=>row.id===person)?.name||person}
+export function workspacesFor(directory?:Directory){return directory?.workspaces||workspaces}
 export const people: Person[] = ['Me', 'Alex Morgan', 'Sam Taylor', 'Unallocated']
 export const scopes: Scope[] = ['My Work', 'Team', 'My Requests', 'Unallocated']
 export const workspaces = [{ id: 'harbour', name: 'Harbour Retail', detail: 'Leeds · HR-014' }, { id: 'ridge', name: 'Ridge Offices', detail: 'Bristol · RO-021' }]
 export const departments = ['General', 'Estimating', 'Projects', 'Procurement']
 export const emptyFilter = (): Filter => ({ person: '', workspace: '', department: '', status: '', deadline: '', search: '' })
 export const id = () => globalThis.crypto.randomUUID()
-export const workspaceName = (workspace: string) => workspaces.find(item => item.id === workspace)?.name || 'Standalone'
+export const workspaceName = (workspace: string, directory?:Directory) => workspacesFor(directory).find(item => item.id === workspace)?.name || 'Standalone'
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
 
 export function descendants(tasks: State['tasks'], root: string) {
@@ -57,7 +60,7 @@ export function matches(state: State, task: Task, filter: Filter) {
     && (!filter.status || status(state.tasks, task) === filter.status)
     && (!filter.deadline || (filter.deadline === 'undated' ? !task.due :
       !!task.due && (filter.deadline === 'overdue' ? task.due < today() && status(state.tasks, task) === 'Open' : task.due >= today())))
-    && (!filter.search || [task.text, workspaceName(task.workspace), task.owner, task.department]
+    && (!filter.search || [task.text, workspaceName(task.workspace,state.directory), personName(task.owner,state.directory), task.department]
       .join(' ').toLowerCase().includes(filter.search.trim().toLowerCase()))
 }
 

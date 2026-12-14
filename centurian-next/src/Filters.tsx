@@ -1,12 +1,12 @@
-import { departments, emptyFilter, people, scopes, workspaces, type Filter, type Scope } from './model'
+import { departments, emptyFilter, people, scopes, workspaces, type Filter, type Scope, type Directory, workspacesFor } from './model'
 
-export function Filters({ value, update, scope, onScope, showSearch=true }: {
-  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void; showSearch?:boolean
+export function Filters({ value, update, scope, onScope, directory, showSearch=true }: {
+  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void; showSearch?:boolean; directory?:Directory
 }) {
   const choices: [keyof Filter, string, [string, string][]][] = [
-    ['person', 'Person', people.map(person => [person, person])],
-    ['workspace', 'Workspace', [...workspaces.map(item => [item.id, item.name] as [string, string]), ['standalone', 'Standalone']]],
-    ['department', 'Department', departments.map(text => [text, text])],
+    ['person', 'Person', directory?directory.people.map(person=>[person.id,person.name]):people.map(person => [person, person])],
+    ['workspace', 'Workspace', [...workspacesFor(directory).map(item => [item.id, item.name] as [string, string]), ['standalone', 'Standalone']]],
+    ['department', 'Department', (directory?.departments||departments).map(text => [text, text])],
     ['status', 'Status', [['Open', 'Open'], ['Complete', 'Complete']]],
     ['deadline', 'Deadline', [['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['undated', 'Undated']]]
   ]

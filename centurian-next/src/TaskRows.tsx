@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } f
 import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, MessageCircle, Plus } from 'lucide-react'
 import { Avatar, ChipPicker, Popover } from './Design'
 import { departmentStyle, priorities } from './design'
-import { people, progress, status, today, workspaces, workspaceName, type Destination, type Pad, type Person, type State, type Task } from './model'
+import { people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
 
 export type RowActions = {
   update: (task: Task, values: Partial<Task>, event: string) => void
@@ -28,10 +28,10 @@ function popupPosition(anchor: HTMLElement, idealHeight: number): CSSProperties 
     maxHeight: Math.max(80, opensBelow ? below : above), overflow: 'auto' }
 }
 
-function Owner({ task, update }: {task: Task; update: RowActions['update']}) {
+function Owner({ task, update, directory }: {task: Task; update: RowActions['update']; directory?:Directory}) {
   return <ChipPicker label={'Assign '+task.text} placeholder="Find a person"
-    value={task.owner} options={people.map(person=>({value:person,name:person,avatar:true}))}
-    trigger={<><Avatar name={task.owner}/>{task.owner}</>}
+    value={task.owner} options={(directory?.people||people.map(name=>({id:name,name}))).map(person=>({value:person.id,name:person.name,avatar:true}))}
+    trigger={<><Avatar name={personName(task.owner,directory)}/>{personName(task.owner,directory)}</>}
     change={(person:Person)=>{if(person!==task.owner)update(task,{owner:person},'Assigned to '+person)}}/>
 }
 
@@ -141,11 +141,11 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
             onClick={() => actions.open(key)}><MessageCircle size={15} aria-hidden="true"/>{task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
         </div>
         {context ? <div className="task-meta">Master task context</div> : <div className="task-meta">
-          <Owner task={task} update={actions.update}/>
+          <Owner task={task} update={actions.update} directory={state.directory}/>
           <span className="chip department-chip" aria-label={'Department: '+task.department}><i/>{task.department}</span>
           <ChipPicker label={'Workspace for '+task.text} placeholder="Find a workspace"
-            value={task.workspace} options={[{value:'',name:'Standalone'},...workspaces.map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
-            trigger={task.workspace?workspaceName(task.workspace):<><Plus size={12} aria-hidden="true"/>Workspace</>}
+            value={task.workspace} options={[{value:'',name:'Standalone'},...workspacesFor(state.directory).map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
+            trigger={task.workspace?workspaceName(task.workspace,state.directory):<><Plus size={12} aria-hidden="true"/>Workspace</>}
             change={workspace=>actions.update(task,{workspace},'Changed workspace')}/>
           <DateChip task={task} overdue={overdue} update={actions.update}/>
           <Popover label={'Priority for '+task.text} className={'chip priority-chip '+appearance} trigger={<>
@@ -156,6 +156,7 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
               {value==='Urgent'&&<Flame size={14} aria-hidden="true"/>}{value}
             </button>)}
           </div>}</Popover>
+          {task.rawStatus&& !['To do','Complete'].includes(task.rawStatus)&&<span className="chip">{task.rawStatus}</span>}
           <RowMenu state={state} task={task} pad={pad} previous={previous} next={next} actions={actions}/>
         </div>}
         </div>

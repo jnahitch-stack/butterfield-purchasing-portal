@@ -374,7 +374,7 @@ try {
   if(output)await page.screenshot({path:output+'/narrow-focused.png'})
   await page.close()
  })
- await test('staging adapter uses authorised canonical tasks and performs no task writes',async()=>{
+ await test('staging register is read-only and connected desk edits canonical tasks',async()=>{
   const page=await browser.newPage()
   const remote='https://abcdefghijklmnopqrst.supabase.co'
   const calls=[]
@@ -382,8 +382,12 @@ try {
   const user={id:'11111111-1111-4111-8111-111111111111',email:staff,aud:'authenticated',created_at:'2026-12-01',app_metadata:{},user_metadata:{}}
   const token=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:user.id,exp:2000000000})).toString('base64url'),'test'].join('.')
   const task={owner:staff,created_by:staff,personnel_id:null,description:'Original master',project:'Original job',
-    project_id:null,department:'General',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
+    project_id:null,department:'General',updated_at:'2026-12-14T08:00:00Z',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
   let active=true
+  let childStatus='To do'
+  let captureAttempts=0
+  let captureId=''
+  const captured=[]
   await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
   await page.route(remote+'/**',async route=>{
     const request=route.request(),parsed=new URL(request.url())
@@ -395,12 +399,30 @@ try {
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
+    if(pathname==='/rest/v1/rpc/capture_task'){
+      const payload=request.postDataJSON()
+      assert.equal(payload.p_assignee,staff)
+      assert.equal(payload.p_department,'General')
+      captureAttempts++
+      if(captureAttempts===1){captureId=payload.p_id;return route.fulfill({headers,status:503,json:{message:'Retry the capture'}})}
+      assert.equal(payload.p_id,captureId)
+      captured.push({...task,id:payload.p_id,description:payload.p_description,parent_id:null})
+      return route.fulfill({headers,json:payload.p_id})
+    }
+    if(pathname==='/rest/v1/task_departments')return route.fulfill({headers,json:[{name:'General'}]})
+    if(pathname==='/rest/v1/tasks'&&request.method()==='PATCH'){
+      assert.equal(searchParams.get('id'),'eq.child')
+      assert.equal(searchParams.get('updated_at'),'eq.2026-12-14T08:00:00Z')
+      assert.deepEqual(request.postDataJSON(),{status:'Complete'})
+      childStatus='Complete'
+      return route.fulfill({headers,json:{id:'child'}})
+    }
     if(pathname==='/rest/v1/tasks'){
       const offset=Number(searchParams.get('offset'))
       const records=offset===0?[{...task,id:'master',parent_id:null,owner:'someone@example.butterfieldsigns.co.uk'},
         ...Array.from({length:199},(_,i)=>({...task,id:'filler'+i,parent_id:null,description:'Filler '+i}))]
-        :[{...task,id:'child',parent_id:'master',description:'Original child',follows_programme:true,due:'2026-12-18'},
-          {...task,id:'standalone',parent_id:'unreadable',description:'Visible task with inaccessible parent'}]
+        :[{...task,id:'child',parent_id:'master',description:'Original child',status:childStatus,follows_programme:true,due:'2026-12-18'},
+          {...task,id:'standalone',parent_id:'unreadable',description:'Visible task with inaccessible parent'},...captured]
       assert.equal(searchParams.get('private'),'eq.false')
       assert.equal(searchParams.get('archived_at'),'is.null')
       return route.fulfill({headers,json:records})
@@ -429,6 +451,21 @@ try {
   await signIn()
   await page.getByRole('alert').getByText('This account is not active in Centurian staging.').waitFor()
   assert.equal(calls.filter(([,path])=>path==='/rest/v1/tasks').length,2)
+  active=true
+  await page.goto(url+'/?mode=desk-staging')
+  await signIn()
+  const notebook=page.getByRole('region',{name:'My Notebook',exact:true})
+  await notebook.getByRole('checkbox',{name:'Complete Original child'}).click()
+  await notebook.getByRole('checkbox',{name:'Reopen Original child'}).waitFor()
+  const input=notebook.getByRole('textbox',{name:'Write in My Notebook'})
+  await input.fill('Canonical captured task')
+  await input.press('Enter')
+  await page.getByRole('alert').getByText('0 saved. 1 remaining. Retry the capture',{exact:true}).waitFor()
+  assert.equal(await input.inputValue(),'Canonical captured task')
+  await input.press('Enter')
+  await notebook.getByRole('button',{name:'Edit Canonical captured task'}).waitFor()
+  assert.equal(captured.length,1)
+  assert.equal(await state(page),null)
   await page.close()
  })
  await test('staging adapter blocks the live project before sign-in or any outbound request',async()=>{

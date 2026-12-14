@@ -10,7 +10,7 @@ import { emptyFilter, id, taskTree, type Destination, type Pad, type Rect, type 
 type DeskProps = {
   state: State; mobile: boolean; setState: (state: State) => void
   commit: (state: State, message: string) => void
-  capture: (pad: Pad, lines: string[], parent?: string) => { remainder: string; outside?: string }
+  capture: (pad: Pad, lines: string[], parent?: string) => { remainder: string; outside?: string } | Promise<{ remainder: string; outside?: string }>
   actions: Omit<RowActions, 'child' | 'drag'>
   message: (text: string) => void
 }
@@ -29,6 +29,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   const [mobileFilters, setMobileFilters] = useState(false)
   const [dragMode, setDragMode] = useState<'move' | 'link'>('move')
   const [childFor, setChildFor] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState<string>()
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [savedOutside, setSavedOutside] = useState<Record<string,string|undefined>>({})
   const geometry = usePadGesture()
@@ -85,7 +86,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
       </div>
     </div>
     <details className="filter-bar" open={!mobile||mobileFilters} onToggle={event=>{if(mobile)setMobileFilters(event.currentTarget.open)}}>
-      <summary>Filters</summary><Filters showSearch={false} value={state.filters} update={filters => setState({ ...state, filters })}
+      <summary>Filters</summary><Filters directory={state.directory} showSearch={false} value={state.filters} update={filters => setState({ ...state, filters })}
         scope={state.scope} onScope={scope => setState({ ...state, scope })}/>
     </details>
     <div className="desk-scroll" aria-label="Notebook desk">
@@ -136,7 +137,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 <div>
                   <label>Membership<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
                     <option value="manual">Manual</option><option value="automatic">Automatic filters</option></select></label>
-                  {pad.mode==='automatic'&&<Filters value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
+                  {pad.mode==='automatic'&&<Filters directory={state.directory} value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
                   <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
                     pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>
                 </div>
@@ -147,22 +148,25 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag}/>
                 {!tree.matched.size&&<p className="empty-pad">{pad.references.length||pad.mode==='automatic'?'No matching actions.':'Write the first action below.'}</p>}
               </div>
-              <form className="write-line" data-drop-pad={pad.id} onSubmit={event=>{
+              <form className="write-line" data-drop-pad={pad.id} onSubmit={async event=>{
                 event.preventDefault()
-                const {remainder,outside}=capture(pad,(drafts[pad.id]||'').split(/\r?\n/),childFor[pad.id])
+                if(saving)return
+                setSaving(pad.id)
+                try{
+                const {remainder,outside}=await capture(pad,(drafts[pad.id]||'').split(/\r?\n/),childFor[pad.id])
                 setSavedOutside({...savedOutside,[pad.id]:outside})
                 setDrafts({...drafts,[pad.id]:remainder})
                 if(!remainder)setChildFor({...childFor,[pad.id]:''})
-                fields.current.get(pad.id)?.focus()
+                }finally{setSaving(undefined);requestAnimationFrame(()=>fields.current.get(pad.id)?.focus())}
               }}>
                 {savedOutside[pad.id]&&<button type="button" className="child-mode" onClick={()=>actions.open(savedOutside[pad.id]!)}>Open action saved outside this view</button>}
                 {childFor[pad.id]&&<button type="button" className="child-mode" onClick={()=>setChildFor({...childFor,[pad.id]:''})}>
                   Child of {state.tasks[childFor[pad.id]]?.text} ×</button>}
                 <textarea rows={1} ref={field=>{if(field)fields.current.set(pad.id,field);else fields.current.delete(pad.id)}}
-                  aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
+                  readOnly={saving===pad.id} aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
                   value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
                   onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
-                <button type="submit" aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
+                <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
               </form>
               {!state.focus&&<>
                 <div className="resize-east" onPointerDown={event=>begin(event,'e')}/>
