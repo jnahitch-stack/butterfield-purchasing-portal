@@ -45,22 +45,22 @@ cd "$repo"
 # application portion of the schema fixture, with normal explicit grants.
 {
   printf '%s\n' 'begin;' 'create schema if not exists centurian_internal;' \
-    'alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;' \
+    'alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated;' \
     'alter table storage.objects enable row level security;'
   sed -n '/^set check_function_bodies = off;/,$p' tests/fixtures/rev-3.9.10.sql
   printf '%s\n' 'commit;'
-} | docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres >"$scratch/baseline.log" 2>&1 || {
+} | docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >"$scratch/baseline.log" 2>&1 || {
   log 'BLOCKED: application baseline did not apply'
   grep -m 1 '^ERROR:' "$scratch/baseline.log" | tee -a "$result" || true
   exit 1
 }
 for migration in supabase/migrations/*.sql; do
-  if ! docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <"$migration" >"$scratch/migration.log" 2>&1; then
+  if ! docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres <"$migration" >"$scratch/migration.log" 2>&1; then
     log "BLOCKED: migration $(basename "$migration") failed"
     grep -m 1 '^ERROR:' "$scratch/migration.log" | tee -a "$result" || true
     exit 1
   fi
 done
-docker exec "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "notify pgrst, 'reload schema'" >/dev/null
+docker exec "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -c "notify pgrst, 'reload schema'" >/dev/null
 log 'PASS: real local services, application baseline and repository migrations started'
 node tests/connected/session-regression.mjs | tee -a "$result"

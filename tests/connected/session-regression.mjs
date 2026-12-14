@@ -25,7 +25,7 @@ function result(response,label){
   return response.data
 }
 function sql(query){
-  execFileSync('docker',['exec','-i',process.env.CN05_DB,'psql','-X','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],
+  execFileSync('docker',['exec','-i',process.env.CN05_DB,'psql','-X','-v','ON_ERROR_STOP=1','-U','supabase_admin','-d','postgres'],
     {input:query,stdio:['pipe','ignore','ignore']})
 }
 
@@ -77,7 +77,8 @@ async function pageFor(role){
   page.setDefaultTimeout(10000)
   await page.goto(url)
   await page.getByLabel('Email',{exact:true}).fill(role.email)
-  await page.getByLabel('Password',{exact:true}).fill(role.password)
+  try{await page.getByLabel('Password',{exact:true}).fill(role.password)}
+  catch{throw new Error('Could not enter the synthetic password in the local browser')}
   await page.getByRole('button',{name:'Sign in to staging',exact:true}).click()
   await page.getByRole('navigation',{name:'Primary'}).waitFor()
   return page
