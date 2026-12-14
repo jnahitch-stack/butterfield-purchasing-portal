@@ -1,0 +1,32 @@
+
+> test
+> npm run test:database && npm run test:browser
+
+
+> test:database
+> node tests/project-spaces.database.mjs
+
+Database regression passed: storage RLS, rollback, retry, replies, unread cursors, task/subtask linkage, completion and membership removal.
+NB-01 notebook persistence, permission and rollback regression passed.
+Quick Work database regression passed.
+Pre-construction data regression passed.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> test:browser
+> node tests/project-spaces.browser.mjs
+
+Project Spaces browser regression passed.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
