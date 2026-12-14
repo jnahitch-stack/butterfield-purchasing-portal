@@ -40,12 +40,22 @@ jobs:
           available=$(sudo df -Pk "$docker_root" | awk 'NR==2 {print $4}')
           printf 'Docker available KiB: %s\n' "$available"
           test "$available" -ge 8388608 || { echo 'Insufficient Docker disk headroom for local Supabase'; exit 1; }
-      - name: Install locked dependencies and Chromium
+      - name: Install locked application dependencies
+        timeout-minutes: 3
+        env:
+          npm_config_fetch_retries: '0'
+          npm_config_fetch_timeout: '20000'
         run: |
-          npm ci
-          npm --prefix centurian-next ci
-          npx --no-install playwright-core install --with-deps chromium
-          npm --prefix centurian-next run build
+          npm ci --no-audit --no-fund
+          npm --prefix centurian-next ci --no-audit --no-fund
+      - name: Install pinned Chromium
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: npx --no-install playwright-core install chromium
+      - name: Build Centurian Next
+        timeout-minutes: 2
+        run: npm --prefix centurian-next run build
       - name: Run against disposable Supabase
         run: bash tests/connected/run.sh
       - name: Attach sanitized result
