@@ -84,6 +84,8 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
   const [setup,setSetup]=useState('Connecting to Centurian…')
   const [invite,setInvite]=useState(()=>live?new URLSearchParams(location.hash.slice(1)).get('invite'):null)
   const operation=useRef(0)
+  const loadVersion=useRef(0)
+  const refreshingInBackground=useRef(false)
   useEffect(()=>{
     let active=true
     createStagingClient(live).then(async result=>{
@@ -102,9 +104,33 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
     return ()=>{active=false}
   },[])
   async function load(db:SupabaseClient,request:number){
+    const version=++loadVersion.current
     const result=await readRegister(db,live)
-    if(operation.current===request)setRegister(result)
+    if(operation.current===request&&loadVersion.current===version)setRegister(result)
   }
+  const connectedEmail=register?.email
+  useEffect(()=>{
+    if(!desk||!client||!connectedEmail||busy)return
+    let active=true
+    async function reconcile(){
+      if(!client||refreshingInBackground.current||document.visibilityState!=='visible')return
+      const request=operation.current
+      const version=++loadVersion.current
+      refreshingInBackground.current=true
+      try{
+        const next=await readRegister(client,live)
+        if(active&&operation.current===request&&loadVersion.current===version)setRegister(next)
+      }catch{
+        if(active&&operation.current===request&&loadVersion.current===version){
+          setRegister(undefined)
+          setNotice('Access could not be verified. Sign in again to reopen the notebook.')
+          await client.auth.signOut({scope:'local'}).catch(()=>{})
+        }
+      }finally{refreshingInBackground.current=false}
+    }
+    const interval=window.setInterval(()=>void reconcile(),30000)
+    return ()=>{active=false;window.clearInterval(interval)}
+  },[client,connectedEmail,desk,live,busy])
   async function signIn(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(!client||busy)return
