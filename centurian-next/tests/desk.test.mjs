@@ -374,6 +374,78 @@ try {
   if(output)await page.screenshot({path:output+'/narrow-focused.png'})
   await page.close()
  })
+ await test('staging adapter uses authorised canonical tasks and performs no task writes',async()=>{
+  const page=await browser.newPage()
+  const remote='https://abcdefghijklmnopqrst.supabase.co'
+  const calls=[]
+  const staff='stage@example.butterfieldsigns.co.uk'
+  const user={id:'11111111-1111-4111-8111-111111111111',email:staff,aud:'authenticated',created_at:'2026-12-01',app_metadata:{},user_metadata:{}}
+  const token=['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:user.id,exp:2000000000})).toString('base64url'),'test'].join('.')
+  const task={owner:staff,created_by:staff,personnel_id:null,description:'Original master',project:'Original job',
+    project_id:null,department:'General',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
+  let active=true
+  await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
+  await page.route(remote+'/**',async route=>{
+    const request=route.request(),parsed=new URL(request.url())
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS'}
+    if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
+    calls.push([request.method(),parsed.pathname])
+    const {pathname,searchParams}=parsed
+    if(pathname==='/auth/v1/token')return route.fulfill({headers,json:{access_token:token,refresh_token:'staging-fixture-refresh',expires_in:3600,token_type:'bearer',user}})
+    if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
+    if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
+    if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
+    if(pathname==='/rest/v1/tasks'){
+      const offset=Number(searchParams.get('offset'))
+      const records=offset===0?[{...task,id:'master',parent_id:null,owner:'someone@example.butterfieldsigns.co.uk'},
+        ...Array.from({length:199},(_,i)=>({...task,id:'filler'+i,parent_id:null,description:'Filler '+i}))]
+        :[{...task,id:'child',parent_id:'master',description:'Original child',follows_programme:true,due:'2026-12-18'},
+          {...task,id:'standalone',parent_id:'unreadable',description:'Visible task with inaccessible parent'}]
+      assert.equal(searchParams.get('private'),'eq.false')
+      assert.equal(searchParams.get('archived_at'),'is.null')
+      return route.fulfill({headers,json:records})
+    }
+    return route.fulfill({headers,json:[]})
+  })
+  await page.goto(url+'/?mode=staging')
+  async function signIn(){
+    await page.getByLabel('Email',{exact:true}).fill(staff)
+    await page.getByLabel('Password',{exact:true}).fill('synthetic-staging-password')
+    await page.getByRole('button',{name:'Sign in to staging'}).click()
+  }
+  await signIn()
+  const register=page.getByRole('region',{name:'Staging task register'})
+  await register.getByText('Original child',{exact:true}).waitFor()
+  assert.equal(await register.locator('[data-task-id="master"] [data-task-id="child"]').count(),1)
+  await register.getByText('2026-12-18 · Programme controlled',{exact:true}).waitFor()
+  await register.getByText('Visible task with inaccessible parent',{exact:true}).waitFor()
+  assert.equal(await register.locator('[data-task-id="unreadable"]').count(),0)
+  assert.equal(calls.filter(([method,path])=>method==='GET'&&path==='/rest/v1/tasks').length,2)
+  assert.equal(await state(page),null)
+  assert.ok(calls.filter(([,path])=>path.startsWith('/rest/')).every(([method])=>method==='GET'))
+  await page.getByRole('button',{name:'Sign out'}).click()
+  await register.waitFor({state:'hidden'})
+  active=false
+  await signIn()
+  await page.getByRole('alert').getByText('This account is not active in Centurian staging.').waitFor()
+  assert.equal(calls.filter(([,path])=>path==='/rest/v1/tasks').length,2)
+  await page.close()
+ })
+ await test('staging adapter blocks the live project before sign-in or any outbound request',async()=>{
+  const page=await browser.newPage()
+  let outbound=0
+  await page.route('**/*',route=>{
+    if(route.request().url()===url+'/staging-config.json')return route.fulfill({
+      json:{url:'https://qojzhtkqigygwqzatkqc.supabase.co',publishableKey:'sb_publishable_never_sent'}})
+    if(!route.request().url().startsWith(url+'/')){outbound++;return route.abort()}
+    return route.continue()
+  })
+  await page.goto(url+'/?mode=staging')
+  await page.getByText('Use an isolated Supabase project or a local Supabase instance.').waitFor()
+  assert.equal(outbound,0)
+  assert.equal(await page.getByRole('button',{name:'Sign in to staging'}).count(),0)
+  await page.close()
+ })
  assert.deepEqual(errors,[])
  assert.deepEqual(external,[])
 }finally{

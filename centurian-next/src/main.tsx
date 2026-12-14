@@ -1,6 +1,6 @@
 import { Bell, BookOpen, BriefcaseBusiness, Inbox as InboxIcon, Search, Undo2 } from 'lucide-react'
 import { Avatar } from './Design'
-import { createElement, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, createElement, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Desk } from './Desk'
 import { Inbox, TaskDrawer, WorkspaceView } from './Collaboration'
@@ -105,4 +105,8 @@ function App() {
       close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current}/>}
   </>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+const isStaging=new URLSearchParams(location.search).get('mode')==='staging'
+const Staging=lazy(()=>import('./Staging'))
+createRoot(document.getElementById('root')!).render(isStaging
+  ? <Suspense fallback={<p>Opening staging…</p>}><Staging/></Suspense>
+  : <App/>)
