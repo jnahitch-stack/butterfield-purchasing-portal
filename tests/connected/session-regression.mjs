@@ -25,7 +25,8 @@ function result(response,label){
   return response.data
 }
 function sql(query){
-  execFileSync('docker',['exec','-i',process.env.CN05_DB,'psql','-X','-v','ON_ERROR_STOP=1','-U','supabase_admin','-d','postgres'],
+  execFileSync('docker',['exec','-i',process.env.CN05_DB,'sh','-c',
+    'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U supabase_admin -d postgres'],
     {input:query,stdio:['pipe','ignore','ignore']})
 }
 

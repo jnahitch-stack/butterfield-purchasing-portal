@@ -39,6 +39,14 @@ fi
 db="supabase_db_$project"
 [[ $(docker inspect "$db" --format '{{.State.Running}}') == true ]]
 [[ $(docker inspect "$db" --format '{{.Config.Image}}') == *supabase/postgres:* ]]
+db_exec() {
+  docker exec -i "$db" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"' cn05-db "$@"
+}
+if ! db_exec -c 'select 1' >"$scratch/db-check.log" 2>&1; then
+  log 'BLOCKED: disposable database owner could not authenticate'
+  grep -m 1 -E 'FATAL:|ERROR:' "$scratch/db-check.log" | tee -a "$result" || true
+  exit 1
+fi
 export CN05_STATUS="$scratch/status.json" CN05_DB="$db" CN05_REPO="$repo"
 cd "$repo"
 # Keep the real Supabase Auth/Storage schemas and role objects. Only load the
@@ -49,18 +57,18 @@ cd "$repo"
     'alter table storage.objects enable row level security;'
   sed -n '/^set check_function_bodies = off;/,$p' tests/fixtures/rev-3.9.10.sql
   printf '%s\n' 'commit;'
-} | docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >"$scratch/baseline.log" 2>&1 || {
+} | db_exec >"$scratch/baseline.log" 2>&1 || {
   log 'BLOCKED: application baseline did not apply'
-  grep -m 1 '^ERROR:' "$scratch/baseline.log" | tee -a "$result" || true
+  grep -m 1 -E 'FATAL:|ERROR:' "$scratch/baseline.log" | tee -a "$result" || true
   exit 1
 }
 for migration in supabase/migrations/*.sql; do
-  if ! docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres <"$migration" >"$scratch/migration.log" 2>&1; then
+  if ! db_exec <"$migration" >"$scratch/migration.log" 2>&1; then
     log "BLOCKED: migration $(basename "$migration") failed"
-    grep -m 1 '^ERROR:' "$scratch/migration.log" | tee -a "$result" || true
+    grep -m 1 -E 'FATAL:|ERROR:' "$scratch/migration.log" | tee -a "$result" || true
     exit 1
   fi
 done
-docker exec "$db" psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -c "notify pgrst, 'reload schema'" >/dev/null
+db_exec -c "notify pgrst, 'reload schema'" >/dev/null
 log 'PASS: real local services, application baseline and repository migrations started'
 node tests/connected/session-regression.mjs | tee -a "$result"
