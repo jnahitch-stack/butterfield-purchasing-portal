@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ConnectedDiscussion, ConnectedInbox, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { Desk } from './Desk'
 import { arrange, emptyFilter, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, updateRegisteredTask } from './taskGateway'
@@ -110,6 +111,8 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
     }finally{write.current=false}
   }
   return <>
+    <details><summary>Workspaces</summary><ConnectedWorkspaces db={db} email={register.email}/></details>
+    <details><summary>Inbox</summary><ConnectedInbox db={db} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))} openTask={setSelected}/></details>
     <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{storeLayout(next);notice(text)}}
       capture={capture} message={notice} actions={{
         update,open:setSelected,nest:()=>notice('Changing the parent of an existing task is not enabled in this staging desk. Add a child to create a new linked action.'),
@@ -125,7 +128,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice}:{db:Sup
       <h2>{canonical.description}</h2><p>{canonical.projectLabel} · {canonical.ownerLabel}</p>
       <p>{canonical.status} · {canonical.priority}{canonical.due?' · '+canonical.due:''}</p>
       <p>Task ID: {canonical.id}</p>
-      <p>Discussion and files are not connected in the staging desk.</p>
+      <ConnectedDiscussion key={canonical.id} db={db} email={register.email} kind="task" target={canonical.id}/>
     </aside>}
   </>
 }

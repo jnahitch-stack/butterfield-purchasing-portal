@@ -388,6 +388,8 @@ try {
   let captureAttempts=0
   let captureId=''
   const captured=[]
+  const chat=[]
+  let chatAttempt
   await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
   await page.route(remote+'/**',async route=>{
     const request=route.request(),parsed=new URL(request.url())
@@ -399,6 +401,23 @@ try {
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
+    if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'}]})
+    if(pathname==='/rest/v1/centurian_messages'){
+      assert.equal(searchParams.get('space_id'),'eq.space-one')
+      return route.fulfill({headers,json:[...chat].reverse()})
+    }
+    if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
+      const message=request.postDataJSON()
+      assert.equal(message.p_space,'space-one')
+      assert.equal(message.p_body,'Check the quote')
+      if(!chatAttempt){
+        chatAttempt=message.p_submission
+        return route.fulfill({headers,status:503,json:{message:'Temporary outage'}})
+      }
+      assert.equal(message.p_submission,chatAttempt)
+      chat.push({id:chatAttempt,body:message.p_body,author:staff,created_at:'2026-12-14T08:00:00Z',reply_to:null})
+      return route.fulfill({headers,json:chatAttempt})
+    }
     if(pathname==='/rest/v1/rpc/capture_task'){
       const payload=request.postDataJSON()
       assert.equal(payload.p_assignee,staff)
@@ -465,6 +484,18 @@ try {
   await input.press('Enter')
   await notebook.getByRole('button',{name:'Edit Canonical captured task'}).waitFor()
   assert.equal(captured.length,1)
+  await page.getByText('Workspaces',{exact:true}).click()
+  await page.getByRole('region',{name:'Workspaces',exact:true}).getByRole('combobox').selectOption({label:'Existing workspace'})
+  const discussion=page.getByRole('region',{name:'Workspace chat'})
+  const draft=discussion.getByRole('textbox',{name:'Message',exact:true})
+  await draft.fill('Check the quote')
+  await discussion.getByRole('button',{name:'Send message'}).click()
+  await discussion.getByRole('alert').getByText('Could not confirm delivery. Your draft is still here.').waitFor()
+  assert.equal(await draft.inputValue(),'Check the quote')
+  await discussion.getByRole('button',{name:'Send message'}).click()
+  await discussion.getByText('Check the quote',{exact:true}).waitFor()
+  assert.equal(chat.length,1)
+  assert.equal(await draft.inputValue(),'')
   assert.equal(await state(page),null)
   await page.close()
  })
