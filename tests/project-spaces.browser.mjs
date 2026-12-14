@@ -234,6 +234,33 @@ try {
   assert.equal(await capture.inputValue(),'Mobile draft');
   await capture.clear();
   await nav('Team').click();
+  await page.evaluate(()=>{
+    const {data}=window.fixture;
+    data.tasks.push({...data.tasks[0],id:crypto.randomUUID(),description:'Check delivery plan',
+      owner:'planner@butterfieldsigns.co.uk',status:'Complete',project:'Example delivery job'});
+    window.fixture.emit('tasks');
+  });
+  await waitText('Check delivery plan');
+  const person=page.getByRole('combobox',{name:'Person',exact:true});
+  await person.selectOption('planner@butterfieldsigns.co.uk');
+  await waitText('Check delivery plan');
+  assert.equal(await page.getByText('Existing drawing task',{exact:true}).count(),0);
+  await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('Open');
+  await waitText('No matching tasks.');
+  await exactButton('Clear filters').click();
+  await exactButton('Show subtasks').click();
+  await waitText('Existing child task');
+  await exactButton('Group subtasks').click();
+  await page.getByRole('combobox',{name:'Project',exact:true}).selectOption({label:'Synthetic workshop'});
+  await waitText('Draft survives workspace creation');
+  assert.equal(await page.getByText('Existing drawing task',{exact:true}).count(),0);
+  await exactButton('Clear filters').click();
+  const searchTasks=page.getByRole('searchbox',{name:'Search tasks',exact:true});
+  await searchTasks.fill('Example delivery job');
+  await searchTasks.press('Enter');
+  await waitText('1 task matched');
+  await waitText('Check delivery plan');
+  await exactButton('Clear filters').click();
   await exactButton('Table').click();
   const legacyRow = page.locator('tr').filter({hasText:'Existing drawing task'});
   await legacyRow.getByRole('button',{name:'Allocate project',exact:true}).click();
