@@ -385,6 +385,8 @@ try {
     project_id:null,department:'General',updated_at:'2026-12-14T08:00:00Z',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
   let active=true
   let childStatus='To do'
+  let childVisible=true
+  const spaceTasks=[]
   let captureAttempts=0
   let captureId=''
   const captured=[]
@@ -406,7 +408,17 @@ try {
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
-    if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'}]})
+    if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'},{id:'space-two',name:'Other workspace'}]})
+    if(pathname==='/rest/v1/centurian_space_tasks')return route.fulfill({headers,json:spaceTasks.map(task_id=>({task_id}))})
+    if(pathname==='/rest/v1/rpc/centurian_create_space_task'){
+      const payload=request.postDataJSON()
+      assert.equal(payload.p_space,'space-one')
+      assert.equal(payload.p_description,'Legacy workspace draft')
+      assert.equal(payload.p_owner,null)
+      spaceTasks.push('linked-task')
+      captured.push({...task,id:'linked-task',description:payload.p_description,parent_id:null})
+      return route.fulfill({headers,json:'linked-task'})
+    }
     if(pathname==='/rest/v1/centurian_chat_mentions'){
       if(request.method()==='PATCH'){
         assert.equal(searchParams.get('recipient'),'eq.'+staff)
@@ -421,7 +433,7 @@ try {
       {id:'allocation-one',task_id:'child',created_at:'2026-12-14T08:00:00Z',read_at:null}
     ]})
     if(pathname==='/rest/v1/centurian_messages'){
-      if(searchParams.has('task_id'))return route.fulfill({headers,json:[]})
+      if(searchParams.has('task_id')||searchParams.get('space_id')==='eq.space-two')return route.fulfill({headers,json:[]})
       assert.equal(searchParams.get('space_id'),'eq.space-one')
       if(searchParams.get('id')==='eq.mention-one')return route.fulfill({headers,json:historicalMention})
       return route.fulfill({headers,json:[...chat].reverse()})
@@ -444,8 +456,7 @@ try {
       return route.fulfill({headers,json:{Key:pathname}})
     }
     if(pathname==='/storage/v1/object/list/task-evidence'){
-      assert.equal(request.postDataJSON().prefix,'child')
-      return route.fulfill({headers,json:taskUploads.map(name=>({id:name,name}))})
+      return route.fulfill({headers,json:request.postDataJSON().prefix==='child'?taskUploads.map(name=>({id:name,name})):[]})
     }
     if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
       const message=request.postDataJSON()
@@ -490,7 +501,7 @@ try {
           {...task,id:'standalone',parent_id:'unreadable',description:'Visible task with inaccessible parent'},...captured]
       assert.equal(searchParams.get('private'),'eq.false')
       assert.equal(searchParams.get('archived_at'),'is.null')
-      return route.fulfill({headers,json:records})
+      return route.fulfill({headers,json:records.filter(row=>childVisible||row.id!=='child')})
     }
     return route.fulfill({headers,json:[]})
   })
@@ -581,12 +592,45 @@ try {
     await page.screenshot({path:resolve(output,'connected-my-work-mobile.png')})
     await page.setViewportSize({width:1280,height:900})
   }
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  const workspaces=page.getByRole('region',{name:'Workspaces',exact:true})
+  await workspaces.getByRole('button',{name:'Work',exact:true}).click()
+  await workspaces.getByLabel('Action',{exact:true}).fill('Legacy workspace draft')
+  const workspacePicker=workspaces.getByLabel('Workspace',{exact:true})
+  await workspacePicker.selectOption('space-two')
+  assert.equal(await workspaces.getByLabel('Action',{exact:true}).inputValue(),'')
+  await page.goBack()
+  assert.equal(await workspacePicker.inputValue(),'space-one')
+  assert.equal(await workspaces.getByLabel('Action',{exact:true}).inputValue(),'Legacy workspace draft')
+  await workspaces.getByRole('button',{name:'Add action'}).click()
+  await workspaces.getByRole('button',{name:'Legacy workspace draft'}).waitFor()
+  assert.equal(spaceTasks.length,1)
+  await primary.getByRole('button',{name:'My Work',exact:true}).click()
   await notebook.getByRole('button',{name:'Open details for Original child'}).click()
   const attachments=page.getByRole('region',{name:'Task attachments'})
   await attachments.getByLabel('Attach files').setInputFiles({name:'proof.txt',mimeType:'text/plain',buffer:Buffer.from('proof')})
   await attachments.getByRole('button',{name:'Upload files'}).click()
   await attachments.getByRole('button',{name:'proof.txt',exact:true}).waitFor()
   assert.equal(taskUploads.length,1)
+  const drawer=page.getByRole('complementary',{name:'Task details'})
+  await drawer.getByRole('textbox',{name:'Message',exact:true}).fill('Child draft')
+  await notebook.getByRole('button',{name:'Open details for Canonical captured task'}).evaluate(button=>button.click())
+  await drawer.getByRole('heading',{name:'Canonical captured task',exact:true}).waitFor()
+  assert.equal(await drawer.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'')
+  await page.goBack()
+  await drawer.getByRole('heading',{name:'Original child',exact:true}).waitFor()
+  assert.equal(await drawer.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'Child draft')
+  await page.goForward()
+  await drawer.getByRole('heading',{name:'Canonical captured task',exact:true}).waitFor()
+  await drawer.getByRole('button',{name:'Close task details'}).click()
+  await drawer.waitFor({state:'hidden'})
+  await notebook.getByRole('button',{name:'Open details for Original child'}).click()
+  childVisible=false
+  await page.getByRole('button',{name:'Refresh tasks'}).evaluate(button=>button.click())
+  await page.getByText('This task is unavailable or you do not have access.',{exact:true}).waitFor()
+  await drawer.waitFor({state:'hidden'})
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  await page.getByRole('button',{name:'Task allocation · Task unavailable'}).waitFor()
   assert.equal(await state(page),null)
   await page.close()
  })

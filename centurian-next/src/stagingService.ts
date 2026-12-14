@@ -82,8 +82,8 @@ export async function readRegister(db: SupabaseClient,live=false): Promise<Regis
   const byEmail=new Map(people.filter(person=>person.email).map(person=>[person.email!.toLowerCase(),person.display_name]))
   const byPerson=new Map(people.map(person=>[person.id,person.display_name]))
   return {email,projects:projects.map(project=>({id:project.id,name:byProject.get(project.id)||'Workspace',detail:project.reference})),
-    people:[...new Map(people.filter(person=>person.email&&person.email.toLowerCase()!==email)
-      .map(person=>[person.email!.toLowerCase(),{id:person.email!.toLowerCase(),name:person.display_name}])).values()],
+    people:[...new Map(people.filter(person=>!person.email||person.email.toLowerCase()!==email)
+      .map(person=>[person.email?.toLowerCase()||'person:'+person.id,{id:person.email?.toLowerCase()||'person:'+person.id,name:person.display_name}])).values()],
     departments:departments.map(department=>department.name),tasks:tasks.map(task=>({...task,
     ownerLabel:(task.owner?byEmail.get(task.owner.toLowerCase())||task.owner:null)
       ||(task.personnel_id?byPerson.get(task.personnel_id)||'Assigned personnel':'Unallocated'),
