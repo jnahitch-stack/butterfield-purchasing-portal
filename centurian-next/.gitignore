@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+
+# Environment-specific staging settings
+staging-config.json
+.env.local
