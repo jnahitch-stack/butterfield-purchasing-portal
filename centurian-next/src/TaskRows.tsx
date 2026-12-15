@@ -5,11 +5,13 @@ import { departmentStyle, priorities } from './design'
 import { departments, people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
 
 export type RowActions = {
+  createWorkspace?: (label: string) => Promise<string>
   update: (task: Task, values: Partial<Task>, event: string) => void
   nest: (task: string, parent?: string) => void
   arrange: (task: string, source: string, target: Destination, mode: 'move' | 'link') => void
   open: (task: string) => void
-  child: (task: string) => void
+  discuss?: (task: string) => void
+  child?: (task: string) => void
   remove: (task: string, pad: string) => void
   fold: (task: string, pad: string) => void
   drag: (event: PointerEvent<HTMLElement>, task: Task, pad: Pad) => void
@@ -65,8 +67,8 @@ function TaskText({ task, update }: { task: Task; update: RowActions['update'] }
     aria-label={'Edit ' + task.text}>{task.text}</button>
 }
 
-function RowMenu({ state, task, pad, previous, next, actions }: {
-  state: State; task: Task; pad: Pad; previous?: string; next?: string; actions: RowActions
+function RowMenu({ state, task, pad, previous, next, actions, register }: {
+  state: State; task: Task; pad: Pad; previous?: string; next?: string; actions: RowActions; register?:boolean
 }) {
   const [target, setTarget] = useState('')
   const [position, setPosition] = useState<CSSProperties>()
@@ -97,15 +99,16 @@ function RowMenu({ state, task, pad, previous, next, actions }: {
   }}>
     <summary aria-label={'Action options for ' + task.text}>···</summary>
     <div className="menu-body" style={position}>
-      <button type="button" onClick={() => choose(() => actions.child(task.id))}>Add child</button>
+      {actions.child&&<button type="button" onClick={() => choose(() => actions.child?.(task.id))}>Add child</button>}
       {previous && <button type="button" onClick={() => choose(() => actions.nest(task.id, previous))}>Indent under previous</button>}
       {task.parent && <button type="button" onClick={() => choose(() => actions.nest(task.id, state.tasks[task.parent!]?.parent))}>Outdent</button>}
+      {task.parent && <button type="button" onClick={() => choose(() => actions.nest(task.id))}>Detach from master</button>}
       {pad.mode === 'manual' && previous && <button type="button"
         onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: pad.id, before: previous }, 'move'))}>Move up</button>}
       {pad.mode === 'manual' && next && <button type="button"
         onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: pad.id, after: next }, 'move'))}>Move down</button>}
-      {pad.references.includes(task.id) && <button type="button" onClick={() => choose(() => actions.remove(task.id, pad.id))}>Remove reference</button>}
-      <label>Other notepad<select value={target} onChange={event => setTarget(event.target.value)}>
+      {!register && pad.references.includes(task.id) && <button type="button" onClick={() => choose(() => actions.remove(task.id, pad.id))}>Remove reference</button>}
+      {!register&&<><label>Other notepad<select value={target} onChange={event => setTarget(event.target.value)}>
         <option value="">Choose</option>{state.pads.filter(item => item.id !== pad.id && item.mode === 'manual')
           .map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>
@@ -114,13 +117,13 @@ function RowMenu({ state, task, pad, previous, next, actions }: {
           onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: target }, 'move'))}>Move</button>
         <button type="button" disabled={!target}
           onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: target }, 'link'))}>Link</button>
-      </div>
+      </div></>}
     </div>
   </details>
 }
 
-export function TaskRows({ state, pad, tree, actions, dragging }: {
-  state: State; pad: Pad; tree: ReturnType<typeof import('./model').taskTree>; actions: RowActions; dragging: boolean
+export function TaskRows({ state, pad, tree, actions, dragging,register }: {
+  state: State; pad: Pad; tree: ReturnType<typeof import('./model').taskTree>; actions: RowActions; dragging: boolean; register?:boolean
 }) {
   function group(parent: string | undefined, depth: number, seen: Set<string>) {
     const keys = tree.children.get(parent) || []
@@ -148,7 +151,7 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
         style={{ '--depth': Math.min(4, depth) } as React.CSSProperties}>
         <div className={'task-card'+(totals.total?' master':'')} data-appearance={appearance} style={departmentStyle(task.department)}>
         <div className="task-line" data-drop-pad={pad.id} data-drop-task={key}>
-          {!context && <button type="button" className="grip" aria-label={'Drag ' + task.text}
+          {!context && !register && <button type="button" className="grip" aria-label={'Drag ' + task.text}
             title="Drag; Alt+arrow to reorder or nest" onKeyDown={keyboard}
             onPointerDown={event => actions.drag(event, task, pad)}><GripVertical size={15} aria-hidden="true"/></button>}
           {children.length > 0 && <button type="button" className="glyph" aria-label={'Toggle subtasks of ' + task.text}
@@ -159,7 +162,9 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
           {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update}/>}
           {!!totals.total && <span className="counter" aria-label={totals.complete + ' of ' + totals.total + ' subtasks complete'}>{totals.complete}/{totals.total}</span>}
           {!context && <button type="button" className="glyph discussion" aria-label={'Open details for ' + task.text}
-            onClick={() => actions.open(key)}><MessageCircle size={15} aria-hidden="true"/>{task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
+            onClick={() => actions.open(key)}>{register?<ChevronRight size={15} aria-hidden="true"/>:<MessageCircle size={15} aria-hidden="true"/>}{!register&&task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
+          {!context&&register&&actions.discuss&&<button type="button" className="glyph discussion" aria-label={'Discuss '+task.text}
+            onClick={()=>actions.discuss?.(key)}><MessageCircle size={15} aria-hidden="true"/></button>}
         </div>
         {context ? <div className="task-meta">Master task context</div> : <div className="task-meta">
           <Owner task={task} update={actions.update} directory={state.directory}/>
@@ -170,6 +175,7 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
           <ChipPicker label={'Workspace for '+task.text} placeholder="Find a workspace"
             value={task.workspace} options={[{value:'',name:'Standalone'},...workspacesFor(state.directory).map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
             trigger={task.workspace?workspaceName(task.workspace,state.directory):<><Plus size={12} aria-hidden="true"/>Workspace</>}
+            create={!task.workspace&&!task.parent&&actions.createWorkspace?async label=>{const workspace=await actions.createWorkspace!(label);actions.update(task,{workspace},'Linked workspace')}:undefined}
             change={workspace=>actions.update(task,{workspace},'Changed workspace')}/>
           <DateChip task={task} overdue={overdue} update={actions.update}/>
           <Popover label={'Priority for '+task.text} className={'chip priority-chip '+appearance} trigger={<>
@@ -181,7 +187,7 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
             </button>)}
           </div>}</Popover>
           {task.rawStatus&& !['To do','Complete'].includes(task.rawStatus)&&<span className="chip">{task.rawStatus}</span>}
-          <RowMenu state={state} task={task} pad={pad} previous={previous} next={next} actions={actions}/>
+          <RowMenu state={state} task={task} pad={pad} previous={previous} next={next} actions={actions} register={register}/>
         </div>}
         </div>
         {dragging && <div className="drop-child" data-drop-pad={pad.id} data-drop-parent={key}>Drop to nest under {task.text}</div>}

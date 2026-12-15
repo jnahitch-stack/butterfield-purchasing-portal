@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Filters } from './Filters'
 import { TaskRows, type RowActions } from './TaskRows'
 import { constrain, deskHeight, usePadGesture, useTaskGesture } from './gestures'
-import { defaultCompletion, emptyFilter, id, taskTree, workspacesFor, type Destination, type Pad, type Rect, type State } from './model'
+import { defaultCompletion, emptyFilter, id, taskTree, today, workspacesFor, type Destination, type Pad, type Rect, type State } from './model'
 
 type DeskProps = {
   state: State; mobile: boolean; setState: (state: State) => void
@@ -59,14 +59,14 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   function place(pad: Pad, rect: Rect) {
     update(pad, { [mobile ? 'mobile' : 'desktop']: rect, z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }, 'Notepad layout saved.')
   }
-  function create(label: string) {
+  function create(label: string, planDate?:string) {
     const padId = id()
     const scroll = desk.current?.parentElement
     const top = scroll?.scrollTop || 0
     const x = mobile ? 0 : Math.min(state.pads.length * 35 + 25, width - 360)
     const y = Math.min(deskHeight - 380, top + 22 + (state.pads.length % 5) * 25)
     const desktop = constrain({ x, y, w: 365, h: 310 }, width)
-    const pad: Pad = { id: padId, name: label, mode: 'manual', references: [], filter: emptyFilter(), colour: padColours[state.pads.length % padColours.length],
+    const pad: Pad = { id: padId, name: label, planDate, mode: 'manual', references: [], filter: emptyFilter(), colour: padColours[state.pads.length % padColours.length],
       desktop, ...(mobile ? { mobile: { ...desktop, w: width - 12 } } : {}), collapsed: false,
       z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }
     pending.current = padId
@@ -83,6 +83,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
       }}>
         <input ref={name} aria-label="New notepad name" placeholder="Name a notepad…" maxLength={60}/>
         <button type="submit" className="primary"><Plus size={16} aria-hidden="true"/>New notepad</button>
+        <button type="button" onClick={()=>create('Daily plan',today())}>New daily plan</button>
       </form>
       <div className="desk-actions">
         {state.focus && <button type="button" onClick={() => setState({ ...state, focus: undefined })}>Restore desk</button>}
@@ -149,12 +150,16 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
               <details className="pad-settings">
                 <summary aria-label={'Notepad options for '+pad.name}><MoreHorizontal size={17} aria-hidden="true"/></summary>
                 <div>
+                  {pad.mode==='manual'&&<label>Planning date<input type="date" value={pad.planDate||''}
+                    onChange={event=>update(pad,{planDate:event.target.value||undefined},'Planning date saved.')}/></label>}
                   <label>How tasks appear<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
                     <option value="manual">Manual selection</option><option value="automatic">Saved filter</option></select></label>
                   <p>{pad.mode==='manual'?'Choose existing tasks and their order.':'Tasks appear when they match your saved filters.'}</p>
                   <label>Workspace for new actions<select value={pad.workspace||''} onChange={event=>update(pad,{workspace:event.target.value||undefined},'Notebook context saved. Existing tasks stay where they are.')}>
                     <option value="">No explicit workspace</option>{workspacesFor(state.directory).filter(item=>!item.id.startsWith('legacy:')).map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
                   </select></label>
+                  {actions.createWorkspace&&<NewWorkspace create={actions.createWorkspace}
+                    bind={workspace=>update(pad,{workspace},'Workspace created and notebook context saved.')}/>}
                   <label><input type="checkbox" checked={Boolean(pad.urgent)} onChange={event=>update(pad,{urgent:event.target.checked},'Notebook urgency saved. Task priorities are unchanged.')}/> Mark notebook urgent</label>
                   {pad.mode==='automatic'&&<Filters directory={state.directory} value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
                   <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
@@ -164,6 +169,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
             </header>
             {!pad.collapsed && <>
               <div className="pad-body" data-drop-pad={pad.id}>
+                {pad.planDate&&<p className="plan-date"><time dateTime={pad.planDate}>{new Date(pad.planDate+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time></p>}
                 <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag}/>
                 {!tree.matched.size&&<p className="empty-pad">{pad.references.length||pad.mode==='automatic'?'No matching actions.':'Write the first action below.'}</p>}
               </div>
@@ -204,4 +210,22 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
         width:movement.drag.hover.marker.w,height:movement.drag.hover.marker.h }}/>}
     </>}
   </>
+}
+
+function NewWorkspace({create,bind}:{create:(label:string)=>Promise<string>;bind:(id:string)=>void}){
+  const [label,setLabel]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function submit(){
+    if(!label.trim()||busy)return
+    setBusy(true);setError('')
+    try{bind(await create(label.trim()));setLabel('')}catch(reason){setError(reason instanceof Error?reason.message:'Workspace could not be created.')}
+    finally{setBusy(false)}
+  }
+  return <div>
+    <label>New workspace name<input value={label} maxLength={200} onChange={event=>setLabel(event.target.value)}
+      onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();void submit()}}}/></label>
+    <button type="button" disabled={busy||!label.trim()} onClick={submit}>Create workspace and bind</button>
+    {error&&<p role="alert">{error}</p>}
+  </div>
 }

@@ -1,8 +1,8 @@
 import { priorities } from './design'
 import { departments, emptyFilter, people, scopes, workspaces, type Filter, type Scope, type Directory, workspacesFor } from './model'
 
-export function Filters({ value, update, scope, onScope, directory, showSearch=true }: {
-  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void; showSearch?:boolean; directory?:Directory
+export function Filters({ value, update, scope, onScope, directory, showSearch=true,showWorkspace=true }: {
+  value: Filter; update: (filter: Filter) => void; scope?: Scope; onScope?: (value: Scope) => void; showSearch?:boolean; showWorkspace?:boolean; directory?:Directory
 }) {
   const choices: [keyof Filter, string, [string, string][]][] = [
     ['person', 'Person', directory?directory.people.map(person=>[person.id,person.name]):people.map(person => [person, person])],
@@ -15,7 +15,7 @@ export function Filters({ value, update, scope, onScope, directory, showSearch=t
   return <div className="filters">
     {scope && <label>Scope<select aria-label="Scope" value={scope} onChange={event => onScope?.(event.target.value as Scope)}>
       {scopes.map(item => <option key={item} value={item}>{item==='My Requests'?'My Requests · Requested by me':item}</option>)}</select></label>}
-    {choices.map(([key, label, options]) => <label key={key}>{label}<select aria-label={label} value={value[key]||''}
+    {choices.filter(([key])=>showWorkspace||key!=='workspace').map(([key, label, options]) => <label key={key}>{label}<select aria-label={label} value={value[key]||''}
       onChange={event => update({ ...value, [key]: event.target.value })}>
       <option value="">Any</option>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
     </select></label>)}

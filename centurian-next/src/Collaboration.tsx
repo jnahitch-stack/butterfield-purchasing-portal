@@ -2,7 +2,7 @@ import { Bell, Download, FileText, Send, X } from 'lucide-react'
 import { WorkspaceTabs } from './ConnectedCollaboration'
 import { Avatar } from './Design'
 import { useEffect, useRef, useState } from 'react'
-import { departments, id, people, status, workspaces, workspaceName, type Event, type Message, type State, type Task } from './model'
+import { departments, id, people, status, workspacesFor, workspaceName, type Event, type Message, type State, type Task } from './model'
 
 type Props = {state: State; open: (id: string) => void; commit: (state: State, message: string) => void}
 
@@ -70,6 +70,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
   const [,setRevision] = useState(0)
   const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
   const chat = state.chats[workspace] || []
+  const workspaces=workspacesFor(state.directory)
   const descriptor = workspaces.find(item => item.id === workspace)
   return <section className="simple-view">
     <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>

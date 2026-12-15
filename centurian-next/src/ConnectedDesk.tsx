@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedTaskHistory, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
 import { Desk } from './Desk'
+import { ManagementWork } from './ManagementWork'
 import { arrange, defaultCompletion, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, captureSpaceTask, updateRegisteredTask } from './taskGateway'
 import type { Register } from './stagingService'
@@ -32,6 +33,25 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     return defaultCompletion
   })
   useEffect(()=>{try{localStorage.setItem(key+':completion',JSON.stringify(completion))}catch{/* Personal view settings only. */}},[key,completion])
+  const [canCreate,setCanCreate]=useState(false)
+  const workspaceTokens=useRef(new Map<string,string>())
+  useEffect(()=>{
+    let active=true
+    void db.from('beta_settings').select('creation_enabled').maybeSingle().then(({data})=>{
+      if(active)setCanCreate(data?.creation_enabled===true)
+    })
+    return ()=>{active=false}
+  },[db])
+  async function createWorkspace(label:string){
+    const key=label.toLowerCase()
+    const submission=workspaceTokens.current.get(key)||id()
+    workspaceTokens.current.set(key,submission)
+    const {data,error}=await db.rpc('create_notebook_workspace',{p_id:submission,p_name:label})
+    if(error||typeof data!=='string')throw new Error(error?.message||'Could not confirm workspace creation.')
+    workspaceTokens.current.delete(key)
+    await refreshAfterWrite()
+    return data as string
+  }
   const [scope,setScope]=useState<State['scope']>('My Work')
   const [filters,setFilters]=useState(emptyFilter)
   const [focus,setFocus]=useState<string>()
@@ -39,6 +59,12 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   const {route,navigate}=useNavigation()
   const [visitedTasks,setVisitedTasks]=useState<string[]>([])
   const [unread,setUnread]=useState(0)
+  const [meeting,setMeeting]=useState(false)
+  const [panel,setPanel]=useState<'details'|'discussion'>('discussion')
+  function showTask(task:string,section:'details'|'discussion'){
+    setPanel(section)
+    openTask(task)
+  }
   const [historyTask,setHistoryTask]=useState('')
   useEffect(()=>{
     if(route.task)setVisitedTasks(current=>current.includes(route.task)?current:[...current,route.task])
@@ -89,6 +115,17 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   async function refreshAfterWrite(){
     try{await reload();return true}catch{notice('Saved in Supabase. Refresh the task register to see the change.');return false}
   }
+  async function nest(taskId:string,parent?:string){
+    if(write.current){notice('Another change is being saved. Please retry.');return}
+    const row=register.tasks.find(task=>task.id===taskId)
+    if(!row||row.parent_id===(parent||null))return
+    write.current=true
+    try{
+      await updateRegisteredTask(db,row,{parent_id:parent||null})
+      if(await refreshAfterWrite())notice(parent?'Task moved under its new master.':'Task detached from its master.')
+    }catch(error){notice(error instanceof Error?error.message:'Could not change the task hierarchy.')}
+    finally{write.current=false}
+  }
   async function update(task:Task,values:Partial<Task>){
     if(write.current){notice('Another change is being saved. Please retry.');return}
     const row=register.tasks.find(row=>row.id===task.id)
@@ -97,7 +134,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     write.current=true
     try{
       if(values.workspace!==undefined){
-        if(!projectForCapture(values.workspace))throw new Error('Choose a linked project to allocate this task.')
+        if(!values.workspace||values.workspace.startsWith('legacy:'))throw new Error('Choose a linked project to allocate this task.')
         await attachRegisteredTask(db,row,values.workspace)
       }else{
         const owner=values.owner==='Me'?register.email:values.owner==='Unallocated'?null:values.owner
@@ -157,43 +194,60 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
       return {remainder:failed.map(entry=>entry.line).join('\n')}
     }finally{write.current=false}
   }
+  const taskActions={update,nest,open:(id:string)=>showTask(id,'details'),
+    discuss:(id:string)=>showTask(id,'discussion'),createWorkspace:canCreate?createWorkspace:undefined}
   return <ApplicationShell view={route.view} navigate={view} identity={register.email} search={filters.search}
     setSearch={search=>setFilters(current=>({...current,search}))}
     searchResults={findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>openTask(task.id)}))} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
     controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button>
       {referenceUndo.at(-1)?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
+    <div className={'application-body'+(canonical&&(route.view!=='My Work'||meeting)?' panel-open':'')}>
+    <div className="application-content">
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
       <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.message}
-        choose={id=>navigate('Workspaces',{space:id})} state={state} openTask={openTask} capture={capture} reload={reload}/>
+        choose={id=>navigate('Workspaces',{space:id})} state={state} taskActions={taskActions} capture={capture} reload={reload}/>
     </div>
     <div className="inbox-view" hidden={route.view!=='Inbox'}>
       <ConnectedInbox db={db} email={register.email} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
-        openTask={openTask} openMessage={openMessage} onUnread={setUnread}/>
+        openTask={(task,message)=>{setPanel('discussion');navigate(route.view,{task,space:route.space,message})}} openMessage={openMessage} onUnread={setUnread}/>
     </div>
     <div hidden={route.view!=='My Work'} className="desk-view">
+    <div className="meeting-switch"><button type="button" aria-pressed={meeting} onClick={()=>setMeeting(value=>!value)}>
+      {meeting?'Back to notebooks':'Open team meeting'}</button></div>
+    <div className="team-meeting" hidden={!meeting}><ManagementWork state={state} actions={taskActions}/></div>
+    <div className="desk-view" hidden={meeting}>
     <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{editReferences(next);notice(text)}}
       capture={capture} message={notice} actions={{
-        update,open:openTask,nest:()=>notice('Changing the parent of an existing task is not enabled. Add a child to create a new linked action.'),
+        update,open:task=>showTask(task,'discussion'),nest,createWorkspace:canCreate?createWorkspace:undefined,
         arrange:(task,source,target,mode)=>{
-          if(target.parent){notice('Changing the parent of an existing task is not enabled.');return}
+          if(target.parent){
+            if(source!==target.pad){notice('Move or link the action first. Then change its parent within that notepad.');return}
+            void nest(task,target.parent);return
+          }
           const result=arrange(state,task,source,target,mode);editReferences(result.state);notice(result.message)
         },
         remove:(task,pad)=>editReferences({...state,pads:pads.map(item=>item.id===pad?{...item,references:item.references.filter(ref=>ref!==task)}:item)}),
         fold:(task,pad)=>{const fold=pad+':'+task;setFolded(current=>current.includes(fold)?current.filter(item=>item!==fold):[...current,fold])}
       }}/>
     </div>
+    </div></div>
     {route.task&&!canonical&&<p role="status">This task is unavailable or you do not have access.</p>}
     {register.tasks.filter(row=>row.id===route.task||visitedTasks.includes(row.id)).map(task=>
-      <aside key={task.id} hidden={task.id!==route.task} className="drawer" aria-label="Task details">
+      <aside key={task.id} hidden={task.id!==route.task} className={'drawer'+(route.view!=='My Work'||meeting?' detail-rail':'')} aria-label="Task details">
       <button type="button" onClick={()=>navigate(route.view,{space:route.space,message:route.message})}>Close task details</button>
       <h2>{task.description}</h2><p>{task.projectLabel} · {task.ownerLabel}</p>
       <p>{task.status} · {task.priority}{task.due?' · '+task.due:''}</p>
-      <p>Task ID: {task.id}</p>
+      <div className="tabs" aria-label="Task panel sections">
+        <button type="button" aria-pressed={panel==='details'} onClick={()=>setPanel('details')}>Details</button>
+        <button type="button" aria-pressed={panel==='discussion'} onClick={()=>setPanel('discussion')}>Discussion</button>
+      </div>
+      <p hidden={panel!=='details'}>Task ID: {task.id}</p>
       <details onToggle={event=>{if(event.currentTarget.open)setHistoryTask(task.id)}}>
         <summary>Task history</summary>
         {historyTask===task.id&&task.id===route.task&&<ConnectedTaskHistory db={db} task={task.id}/>}
       </details>
-      <ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id}/>
+      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} messageId={route.view==='Inbox'?route.message:undefined}/></div>
     </aside>)}
+    </div>
   </ApplicationShell>
 }

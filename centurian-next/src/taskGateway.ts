@@ -3,7 +3,7 @@ import type { Priority } from './design'
 import type { RegisterTask } from './stagingService'
 
 type TaskEdit = { description?:string; status?:'To do'|'Complete'; due?:string|null; priority?:Priority; department?:string;
-  owner?:string|null; personnel_id?:string|null }
+  owner?:string|null; personnel_id?:string|null; parent_id?:string|null }
 
 export async function updateRegisteredTask(db:SupabaseClient,task:RegisterTask,changes:TaskEdit) {
   if(changes.due!==undefined&&task.follows_programme)throw new Error('The programme controls this deadline.')

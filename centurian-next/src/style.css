@@ -200,3 +200,32 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .messages[hidden]{display:none}
 .global-results{flex:0 0 auto;max-height:15rem;border-bottom:1px solid var(--line)}
 .global-results ul{display:flex;flex-wrap:wrap;gap:var(--space-2);list-style:none;padding:0}
+
+.application-body{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:0}
+.application-body.panel-open{grid-template-columns:minmax(0,1fr) clamp(330px,32vw,470px);gap:var(--space-3);padding-right:var(--space-3)}
+.application-content{min-width:0;min-height:0;display:flex;flex-direction:column}
+.application-content>.workspace-view,.application-content>.inbox-view,.team-meeting{overflow:auto;min-height:0}
+.application-body .detail-rail{position:relative;inset:auto;align-self:stretch;width:auto;min-width:0;margin:var(--space-3) 0;box-shadow:none}
+.meeting-switch{padding:.35rem var(--space-5);background:var(--surface)}
+.team-meeting{padding:0 var(--space-5) var(--space-5)}
+.management-register{margin:.9rem 0}
+.management-register h2{font-size:1.25rem}
+.management-group{border-radius:var(--radius-panel);background:var(--surface);border:1px solid var(--line);padding:.4rem .7rem;margin:.55rem 0}
+.management-group h3{margin:.45rem 0;color:var(--accent-hover)}
+.management-group .task-line{min-height:32px}
+.meeting-filters{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-control);padding:.5rem .75rem;margin:.75rem 0}
+.meeting-filters summary{cursor:pointer;font-weight:650}
+.meeting-filters .filters{margin-top:.5rem}
+.meeting-topic{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.meeting-people{display:flex;flex-wrap:wrap;gap:.45rem;border:0;padding:.4rem 0;margin:.55rem 0}
+.meeting-people label{display:inline-flex;align-items:center;gap:.25rem;border-radius:var(--radius-pill);background:var(--surface);padding:.25rem .7rem}
+.plan-date{margin:.2rem .25rem .6rem;font-weight:650}
+.inbox-view .inbox li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.8rem;padding:.65rem .85rem}
+.inbox-view .inbox li[data-unread=true]{border-left:4px solid var(--accent);background:var(--accent-soft)}
+.inbox-view .inbox li>button:first-child{text-align:left}
+@media(max-width:840px){
+ .application-body.panel-open{grid-template-columns:minmax(0,1fr);padding-right:0}
+ .application-body .detail-rail{position:fixed;inset:auto 0 0;width:100%;max-height:85dvh;margin:0;border-radius:var(--radius-panel) var(--radius-panel) 0 0;box-shadow:var(--shadow-float)}
+ .inbox-view .inbox li{grid-template-columns:minmax(0,1fr) auto}
+ .inbox-view .inbox li time{grid-column:1}
+}

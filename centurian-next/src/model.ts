@@ -8,7 +8,7 @@ export type Event = { id: string; task: string; text: string; at: string; kind: 
 export type Message = { id: string; author: string; text: string; task?: string }
 export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; completedAt?: string; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
 export type Rect = { x: number; y: number; w: number; h: number }
-export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour; workspace?:string; urgent?:boolean }
+export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour; workspace?:string; urgent?:boolean; planDate?:string }
 export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[]; directory?: Directory; completion?:CompletionPreference }
 export type CompletionPreference = { hours:number; show:boolean }
 export const defaultCompletion:CompletionPreference={hours:24,show:false}
@@ -90,10 +90,10 @@ export function inScope(task: Task, scope: Scope) {
   return task.owner === (scope === 'Unallocated' ? 'Unallocated' : 'Me')
 }
 
-export function taskTree(state: State, pad: Pad, now=Date.now()) {
+export function taskTree(state: State, pad: Pad, now=Date.now(),expandReferences=true) {
   const tasks = Object.values(state.tasks)
   const orderedIds = new Set<string>(pad.references)
-  if (pad.mode === 'manual') for (const ref of pad.references) for (const child of descendants(state.tasks, ref)) orderedIds.add(child)
+  if (pad.mode === 'manual') { if(expandReferences)for (const ref of pad.references) for (const child of descendants(state.tasks, ref)) orderedIds.add(child) }
   else for (const task of tasks) if (matches(state, task, pad.filter)) orderedIds.add(task.id)
   const matched = new Set([...orderedIds].filter(key => {
     const task = state.tasks[key]

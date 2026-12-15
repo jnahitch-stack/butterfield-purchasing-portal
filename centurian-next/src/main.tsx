@@ -5,14 +5,27 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Desk } from './Desk'
 import { Inbox, TaskDrawer, WorkspaceView } from './Collaboration'
-import { arrange, editTask, findTasks, id, inScope, matches, reparent, workspaces, type State, type Task } from './model'
+import { arrange, editTask, findTasks, id, inScope, departments, people, matches, reparent, workspaces, type State, type Task } from './model'
 import { load, save } from './storage'
 import './style.css'
 
 const reviewOnly=import.meta.env.MODE==='business-review'
 
 function App() {
-  const [state,setState]=useState(load)
+  const [storedState,setState]=useState(load)
+  const [directory,setDirectory]=useState(storedState.directory)
+  const state={...storedState,directory}
+  async function createWorkspace(label:string){
+    const existing=(directory?.workspaces||workspaces).find(item=>item.name.toLowerCase()===label.toLowerCase())
+    if(existing)return existing.id
+    const workspaceId=id()
+    setDirectory(current=>({
+      people:current?.people||people.map(name=>({id:name,name})),
+      departments:current?.departments||departments,
+      workspaces:[...(current?.workspaces||workspaces),{id:workspaceId,name:label,detail:''}]
+    }))
+    return workspaceId
+  }
   const {route:{view},navigate:setView}=useNavigation()
   const [workspace,setWorkspace]=useState(workspaces[0].id)
   const [drawer,setDrawer]=useState('')
@@ -22,7 +35,7 @@ function App() {
   const [undo,setUndo]=useState<State[]>([])
   const drafts=useRef(new Map<string,string>())
   const [reviewFiles,setReviewFiles]=useState<Record<string,File[]>>({})
-  useEffect(()=>setStorageOk(save(state)),[state])
+  useEffect(()=>setStorageOk(save({...storedState,directory})),[storedState,directory])
   useEffect(()=>{
     const media=matchMedia('(max-width: 680px)')
     const resize=()=>setMobile(media.matches)
@@ -82,7 +95,7 @@ function App() {
     controls={undo.length>0&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>
       <div hidden={view!=='My Work'} className="desk-view">
         <Desk state={state} mobile={mobile} setState={setState} commit={commit} capture={capture} message={setAlert}
-          actions={{update,open:setDrawer,nest:(task,parent)=>{const result=reparent(state,task,parent);commit(result.state,result.message)},
+          actions={{update,createWorkspace,open:setDrawer,nest:(task,parent)=>{const result=reparent(state,task,parent);commit(result.state,result.message)},
             arrange:(task,source,target,mode)=>{const result=arrange(state,task,source,target,mode);commit(result.state,result.message)},
             remove:(task,pad)=>commit({...state,pads:state.pads.map(item=>item.id===pad?
               {...item,references:item.references.filter(key=>key!==task)}:item)},'Reference removed. Action retained.'),
