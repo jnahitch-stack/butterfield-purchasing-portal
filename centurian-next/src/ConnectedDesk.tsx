@@ -136,13 +136,15 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   async function refreshAfterWrite(){
     try{await reload();return true}catch{notice('Saved in Supabase. Refresh the task register to see the change.');return false}
   }
-  async function nest(taskId:string,parent?:string){
+  async function nest(taskId:string,parent?:string,promotePad?:string){
     if(write.current){notice('Another change is being saved. Please retry.');return}
     const row=register.tasks.find(task=>task.id===taskId)
     if(!row||row.parent_id===(parent||null))return
     write.current=true
     try{
       await updateRegisteredTask(db,row,{parent_id:parent||null})
+      if(promotePad)setPads(current=>current.map(pad=>pad.id===promotePad&&pad.mode==='manual'?
+        {...pad,references:[...new Set([...pad.references,taskId])]}:pad))
       if(await refreshAfterWrite())notice(parent?'Task moved under its new master.':'Task detached from its master.')
     }catch(error){notice(error instanceof Error?error.message:'Could not change the task hierarchy.')}
     finally{write.current=false}
@@ -251,7 +253,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         arrange:(task,source,target,mode)=>{
           if(target.parent||target.promote){
             if(mode==='link'){notice('Use Move to change the shared hierarchy.');return}
-            void nest(task,target.parent);return
+            void nest(task,target.parent,target.promote?target.pad:undefined);return
           }
           const result=arrange(state,task,source,target,mode);editReferences(result.state);notice(result.message)
         },

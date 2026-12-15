@@ -73,14 +73,15 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     commit({ ...state, pads: [...state.pads, pad], focus: undefined }, 'Notepad created.')
   }
   function writer(pad:Pad,parent?:string){
+    const draftKey=parent?pad.id+':child:'+parent:pad.id
     return <form className={'write-line'+(parent?' inline-child':'')} data-drop-pad={pad.id} onSubmit={async event=>{
                 event.preventDefault()
                 if(saving)return
                 setSaving(pad.id)
                 try{
-                const {remainder,outside}=await capture(pad,(drafts[pad.id]||'').split(/\r?\n/),parent)
+                const {remainder,outside}=await capture(pad,(drafts[draftKey]||'').split(/\r?\n/),parent)
                 setSavedOutside({...savedOutside,[pad.id]:outside})
-                setDrafts({...drafts,[pad.id]:remainder})
+                setDrafts(current=>({...current,[draftKey]:remainder}))
                 if(!remainder)setChildFor({...childFor,[pad.id]:''})
                 }finally{setSaving(undefined);requestAnimationFrame(()=>fields.current.get(pad.id)?.focus())}
               }}>
@@ -88,11 +89,11 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 {childFor[pad.id]&&<button type="button" className="child-mode" onClick={()=>setChildFor({...childFor,[pad.id]:''})}>
                   Child of {state.tasks[childFor[pad.id]]?.text} ×</button>}
                 <textarea rows={1} ref={field=>{if(field)fields.current.set(pad.id,field);else fields.current.delete(pad.id)}}
-                  onBlur={()=>{if(parent&&!(drafts[pad.id]||'').trim()&&saving!==pad.id)setChildFor(current=>({...current,[pad.id]:''}))}}
+                  onBlur={()=>{if(parent&&!(drafts[draftKey]||'').trim()&&saving!==pad.id)setChildFor(current=>({...current,[pad.id]:''}))}}
                   readOnly={saving===pad.id} aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
-                  value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
+                  value={drafts[draftKey]||''} onChange={event=>{const value=event.target.value;setDrafts(current=>({...current,[draftKey]:value}))}}
                   onKeyDown={event=>{
-                    if(event.key==='Escape'&&parent&&!(drafts[pad.id]||'').trim()){event.stopPropagation();setChildFor(current=>({...current,[pad.id]:''}));return}
+                    if(event.key==='Escape'&&parent&&!(drafts[draftKey]||'').trim()){event.stopPropagation();setChildFor(current=>({...current,[pad.id]:''}));return}
                     if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
                 <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
               </form>

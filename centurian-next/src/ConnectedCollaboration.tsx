@@ -564,6 +564,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
   const [filter,setFilter]=useState('')
   const [selection,setSelection]=useState('')
   const [preview,setPreview]=useState('')
+  const [readingFiles,setReadingFiles]=useState<ProjectFile[]>([])
   const [replyDrafts,setReplyDrafts]=useState<Record<string,string>>({})
   const replySubmission=useRef<{message:string;body:string;id:string}|undefined>(undefined)
   const [snoozes,setSnoozes]=useState<Record<string,string>>({})
@@ -583,11 +584,26 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
   useEffect(()=>{
     if(!activeItem||activeItem.kind==='Allocation')return
     let active=true
-    void db.from('centurian_messages').select('body').eq('id',activeItem.target).maybeSingle().then(({data})=>{
-      if(active)setPreview(data?.body||'Message unavailable')
+    const table=activeItem.space?'centurian_project_files':'centurian_task_files'
+    void Promise.all([
+      db.from('centurian_messages').select('body').eq('id',activeItem.target).maybeSingle(),
+      db.from(table).select('file_name,object_path').eq('message_id',activeItem.target).limit(20)
+    ]).then(([message,files])=>{
+      if(!active)return
+      setPreview(message.data?.body||'Message unavailable')
+      setReadingFiles((files.data||[]).map(file=>({...file,id:file.object_path,bucket:activeItem.space?spaceBucket:taskBucket})))
     })
     return ()=>{active=false}
   },[db,activeItem])
+  async function downloadReadingFile(file:ProjectFile){
+    if(!file.bucket)return
+    const {data,error}=await db.storage.from(file.bucket).download(file.object_path)
+    if(error){setError(true);return}
+    const href=URL.createObjectURL(data)
+    const link=document.createElement('a')
+    link.href=href;link.download=file.file_name;link.click()
+    window.setTimeout(()=>URL.revokeObjectURL(href),1000)
+  }
   async function snooze(item:Notification){
     const key=item.kind+item.id
     const until=new Date(Date.now()+3600000).toISOString()
@@ -689,7 +705,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
   }
   function itemRow(item:Notification){
     return <li key={item.kind+item.id} data-unread={!item.read_at} data-selected={selection===item.kind+item.id}>
-      <button type="button" onClick={()=>{setPreview('');setSelection(item.kind+item.id)}}>{title(item)}</button>
+      <button type="button" onClick={()=>{setPreview('');setReadingFiles([]);setSelection(item.kind+item.id)}}>{title(item)}</button>
       <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</time>
     </li>
   }
@@ -719,6 +735,8 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
         {activeItem?<><span className="chip">{activeItem.kind}</span><h2>{title(activeItem)}</h2>
           <time dateTime={activeItem.created_at}>{new Date(activeItem.created_at).toLocaleString('en-GB')}</time>
           {activeItem.kind!=='Allocation'&&<><p className="message-body">{preview||'Loading message…'}</p>
+            {readingFiles.length>0&&<div className="button-pair" aria-label="Message attachments">{readingFiles.map(file=>
+              <button type="button" key={file.id} onClick={()=>void downloadReadingFile(file)}>Download {file.file_name}</button>)}</div>}
             <form className="discussion-form" onSubmit={event=>{event.preventDefault();void sendReply(activeItem)}}>
               <label>Quick reply<textarea value={replyDrafts[activeItem.id]||''} disabled={Boolean(saving)}
                 onChange={event=>setReplyDrafts(current=>({...current,[activeItem.id]:event.target.value}))}/></label>
