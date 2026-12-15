@@ -78,13 +78,14 @@ function ReviewFileTray({files,onFiles,onUpload}:{files:File[];onFiles:(files:Fi
       </section>
 }
 
-export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles,actions,onCapture,initialTab}: Props & {
-  initialTab?:'Work'|'Chat'|'Files';actions:ManagementActions;onCapture:(text:string,parent?:string)=>void;workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles,actions,onCapture,initialTab,taskOpen}: Props & {
+  taskOpen?:boolean;initialTab?:'Work'|'Chat'|'Files';actions:ManagementActions;onCapture:(text:string,parent?:string)=>void;workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
   useEffect(()=>{if(initialTab)setTab(initialTab)},[initialTab,workspace])
   const [reference, setReference] = useState('')
-  const [child,setChild]=useState('')
+  const [rail,setRail]=useState(true)
+  const [width,setWidth]=useState(38)
   const [newWorkspace,setNewWorkspace]=useState('')
   const [creatingWorkspace,setCreatingWorkspace]=useState(false)
   const [createError,setCreateError]=useState('')
@@ -94,7 +95,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
   const workspaces=workspacesFor(state.directory)
   const descriptor = workspaces.find(item => item.id === workspace)
   return <section className="simple-view">
-    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('');setChild('')}}>
+    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
     {actions.createWorkspace&&<details className="workspace-create">
       <summary>Create workspace</summary>
@@ -102,7 +103,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
         event.preventDefault()
         if(!newWorkspace.trim()||creatingWorkspace)return
         setCreatingWorkspace(true);setCreateError('')
-        try{setWorkspace(await actions.createWorkspace!(newWorkspace.trim()));setTab('Work');setChild('');setNewWorkspace('')}
+        try{setWorkspace(await actions.createWorkspace!(newWorkspace.trim()));setTab('Work');setNewWorkspace('')}
         catch(reason){setCreateError(reason instanceof Error?reason.message:'Could not create the workspace.')}
         finally{setCreatingWorkspace(false)}
       }}>
@@ -112,35 +113,29 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
       {createError&&<p role="alert">{createError}</p>}
     </details>}
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
-    <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
-    {tab==='Work'?<>
-      <ManagementWork state={state} workspace={workspace} actions={actions} onChild={setChild}/>
-      <form className="discussion-form" onSubmit={event=>{
-        event.preventDefault()
-        const text=drafts.get('action:'+workspace)?.trim()
-        if(!text)return
-        onCapture(text,child||undefined)
-        drafts.delete('action:'+workspace);setChild('');setRevision(value=>value+1)
-      }}>
-        <label>{child?'Child of '+state.tasks[child]?.text:'Action'}<textarea aria-label="Action" value={drafts.get('action:'+workspace)||''}
-          onChange={event=>{drafts.set('action:'+workspace,event.target.value);setRevision(value=>value+1)}}/></label>
-        {child&&<button type="button" onClick={()=>setChild('')}>Clear master</button>}
-        <button type="submit">Add action</button>
-      </form>
-    </>:tab==='Files'?<div className="file-list">
+    <WorkspaceTabs tab={tab} onChange={value=>{setTab(value);if(value!=='Work')setRail(true)}} items={['Work','Chat','Files']}/>
+    <button type="button" aria-expanded={rail} onClick={()=>setRail(open=>!open)}>{rail?'Collapse collaboration':'Show collaboration'}</button>
+    <div className="workspace-layout" data-rail={rail&&!taskOpen} style={{'--collaboration-width':width+'%'} as React.CSSProperties}>
+    <div className="workspace-register">
+      <ManagementWork state={state} workspace={workspace} actions={actions} saveAction={(text,parent)=>{onCapture(text,parent);return ''}}/>
+    </div>
+    <aside className="workspace-collaboration" aria-label="Workspace collaboration" hidden={!rail||taskOpen}>
+      <label>Collaboration panel width<input type="range" min={28} max={55} value={width} onChange={event=>setWidth(Number(event.target.value))}/></label>
+    {tab==='Files'?<div className="file-list">
       {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
       {tasks.map(task=><SampleFile key={task.id} task={task}/>)}
     </div>:<>
       <section className="workspace-threads" aria-label="Project task threads"><h3>Task discussions</h3>
         <ul>{tasks.map(task=><li key={task.id}><button type="button" onClick={()=>actions.discuss?.(task.id)}>{task.text}</button></li>)}</ul>
       </section>
-      <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={chat} open={open}/>
+      <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={[...chat,...tasks.flatMap(task=>task.discussion.map(message=>({...message,task:task.id})))]
+        .sort((a,b)=>(a.at||'').localeCompare(b.at||''))} open={open}/>
       <form className="discussion-form" onSubmit={event=>{
         event.preventDefault()
         const text=drafts.get('workspace:'+workspace)?.trim()
         if(!text)return
         drafts.delete('workspace:'+workspace)
-        commit({...state,chats:{...state.chats,[workspace]:[...chat,{id:id(),author:'Me',text,task:reference||undefined}]}},'Workspace message saved in this browser.')
+        commit({...state,chats:{...state.chats,[workspace]:[...chat,{id:id(),author:'Me',text,at:new Date().toISOString(),task:reference||undefined}]}},'Workspace message saved in this browser.')
         setReference('')
       }}>
         <ReviewMessageField label="Workspace message" text={drafts.get('workspace:'+workspace)||''}
@@ -149,7 +144,9 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
           <option value="">No reference</option>{tasks.map(task=><option key={task.id} value={task.id}>{task.text}</option>)}</select></label>
         <button className="primary" type="submit"><Send size={15} aria-hidden="true"/>Send</button>
       </form>
+      {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
     </>}
+    </aside></div>
   </section>
 }
 
@@ -186,7 +183,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
   },[])
   const send=(message:string,attachments?:string[])=>{
     const text=message.trim()||(attachments?.length?'Shared attachments':'');if(!text)return
-    const next={...task,discussion:[...task.discussion,{id:id(),author:'Me',text,attachments}]}
+    const next={...task,discussion:[...task.discussion,{id:id(),author:'Me',text,at:new Date().toISOString(),attachments}]}
     drafts.delete(task.id)
     commit({...state,tasks:{...state.tasks,[task.id]:next}},'Task message saved in this browser.')
   }

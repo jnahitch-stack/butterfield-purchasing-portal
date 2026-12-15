@@ -1,12 +1,12 @@
 import { Avatar } from './Design'
-import { emptyFilter,type Pad,type State } from './model'
+import { today,emptyFilter,type Pad,type State } from './model'
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { ManagementWork,type ManagementActions } from './ManagementWork'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { attachmentBytes, attachmentLimit, prepareAttachments, spaceBucket, taskBucket, uploadAttachments } from './attachmentGateway'
 
-type Message = {id:string;author:string;body:string;created_at:string;reply_to:string|null}
-type ProjectFile = {id:string;file_name:string;object_path:string;message_id?:string|null}
+type Message = {task_id?:string;id:string;author:string;body:string;created_at:string;reply_to:string|null}
+type ProjectFile = {bucket?:string;id:string;file_name:string;object_path:string;message_id?:string|null}
 type Space = {id:string;name:string}
 type Notification = {id:string;created_at:string;read_at:string|null;target:string;kind:'Allocation'|'Mention'|'Task mention';author?:string;space?:string;task?:string}
 function useRefreshRevision(enabled:boolean){
@@ -24,9 +24,10 @@ function useRefreshRevision(enabled:boolean){
 const workspaceTabs=['Work','Chat','Files','Programme','Details'] as const
 type WorkspaceTab=typeof workspaceTabs[number]
 
-export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,section='Chat',convert,activityChanged}:{
-  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;fileName?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void;activityChanged?:()=>void
+export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,section='Chat',convert,activityChanged,taskIds,openThread}:{
+  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;fileName?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void;activityChanged?:()=>void;taskIds?:string[];openThread?:(task:string,message:string)=>void
 }){
+  const threadKey=taskIds?.join(',')||''
   const [mentionOptions,setMentionOptions]=useState<{token:string;label:string;kind:string}[]>([])
   const [cursor,setCursor]=useState(0)
   function draftToken(position:number){return /(?:^|\s)@([^\s@]*)$/.exec(draft.slice(0,position))}
@@ -63,13 +64,25 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
       setMissingMessage(Boolean(linked.error||!linked.data))
       if(linked.data)messages.unshift(linked.data)
     }else setMissingMessage(false)
+    if(kind==='space'&&threadKey){
+      const threads=await db.from('centurian_messages').select('id,task_id,author,body,created_at,reply_to')
+        .in('task_id',threadKey.split(',')).order('created_at',{ascending:false}).limit(100)
+      if(generation.current!==request)return
+      if(!threads.error)messages.push(...threads.data)
+      messages.sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))
+    }
     setMessages(messages)
     if(kind==='space'){
       const listing=await db.from('centurian_project_files').select('id,file_name,object_path,message_id')
         .eq('space_id',target).order('created_at',{ascending:false}).limit(100)
       if(generation.current!==request)return
       if(listing.error){setFiles([]);setError('Could not load workspace files.')}
-      else setFiles(listing.data)
+      else {
+        const threadFiles=threadKey?await db.from('centurian_task_files').select('object_path,file_name,message_id')
+          .in('task_id',threadKey.split(',')).order('created_at',{ascending:false}).limit(100):null
+        if(generation.current!==request)return
+        setFiles([...listing.data,...(threadFiles?.data||[]).map(file=>({...file,id:file.object_path,bucket:taskBucket}))])
+      }
     }else{
       const listing=await db.storage.from(bucket).list(target,{limit:100,sortBy:{column:'created_at',order:'desc'}})
       if(generation.current!==request)return
@@ -88,7 +101,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
   useEffect(()=>{
     void refresh()
     return ()=>{generation.current++}
-  },[db,kind,target,messageId])
+  },[db,kind,target,messageId,threadKey])
   useEffect(()=>{
     if(!at)return
     let active=true
@@ -98,7 +111,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
   },[db,kind,target,Boolean(at)])
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
   async function markConversationRead(){
-    const newest=messages?.at(-1)
+    const newest=messages?.filter(message=>!message.task_id||kind==='task').at(-1)
     if(!newest)return
     const result=kind==='space'?await db.rpc('centurian_mark_space_read',{p_space:target,p_message:newest.id}):
       await db.rpc('mark_task_discussion_read',{p_task:target,p_message:newest.id})
@@ -208,7 +221,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
   }
 
   async function download(file:ProjectFile,showPreview=false){
-    const result=await db.storage.from(bucket).download(file.object_path)
+    const result=await db.storage.from(file.bucket||bucket).download(file.object_path)
     if(result.error){setError('Could not download this file.');return}
     const mime:Record<string,string>={png:'image/png',jpeg:'image/jpeg',jpg:'image/jpeg',gif:'image/gif',webp:'image/webp',pdf:'application/pdf'}
     const type=mime[file.file_name.split('.').at(-1)?.toLowerCase()||'']
@@ -240,8 +253,12 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
       <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{message.body}</p>
       {files.filter(file=>file.message_id===message.id).map(file=>
         <button type="button" key={file.id} onClick={()=>void download(file)}>{file.file_name}</button>)}
-      {<button type="button" disabled={locked} onClick={()=>setReply(message)}>Reply</button>}
-      {convert&&<button type="button" onClick={()=>convert(message)}>Create task from message</button>}
+      {kind==='space'&&message.task_id?<button type="button" onClick={()=>openThread?.(message.task_id!,message.id)}>Open task thread</button>:
+        <details><summary>Thread and replies</summary>
+          {messages?.filter(item=>item.reply_to===message.id).map(item=><p key={item.id}><strong>{item.author}</strong> · {item.body}</p>)}
+          <button type="button" disabled={locked} onClick={()=>setReply(message)}>Reply</button>
+        </details>}
+      {convert&&!message.task_id&&<button type="button" onClick={()=>convert(message)}>Create task from message</button>}
     </li>)}</ol>
     <form className="discussion-form" onSubmit={send}>
       <div hidden={section==='Files'}>{reply&&<p>Replying to {reply.author} <button type="button" disabled={locked} onClick={()=>setReply(undefined)}>Cancel reply</button></p>}
@@ -291,11 +308,13 @@ export function WorkspaceTabs({tab,onChange,items=workspaceTabs,unread=false}:{
   </div>
 }
 
-export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName,state,taskActions,capture,reload,unread,activityChanged}:{
+export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName,state,taskActions,capture,reload,unread,activityChanged,taskOpen,openThread}:{
   db:SupabaseClient;email:string;selected:string;choose:(id:string)=>void;messageId?:string;fileName?:string;
-  state:State;taskActions:ManagementActions;unread:boolean;activityChanged:()=>void;
+  state:State;taskActions:ManagementActions;taskOpen?:boolean;openThread?:(task:string,message:string)=>void;unread:boolean;activityChanged:()=>void;
   capture:(pad:Pad,lines:string[],parent?:string,spaceTask?:{space:string;message?:string})=>Promise<{remainder:string}>;reload:()=>Promise<void>
 }){
+  const [railOpen,setRailOpen]=useState(true)
+  const [railWidth,setRailWidth]=useState(38)
   const directoryRevision=state.directory?.workspaces.map(space=>space.id).sort().join(',')
   const [spaces,setSpaces]=useState<Space[]>()
   const [spaceRevision,setSpaceRevision]=useState(0)
@@ -416,10 +435,18 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
     </select></label>
     {error&&<p role="alert">Could not load workspaces.</p>}
     {spaces&&selected&&!space&&<p role="status">This workspace is unavailable or you do not have access.</p>}
-    {space&&<><h2>{formal?.name||space.name}</h2><WorkspaceTabs tab={tab} onChange={setTab} unread={unread}/>
+    {space&&<div className="workspace-layout" data-rail={railOpen&&!taskOpen} style={{'--collaboration-width':railWidth+'%'} as React.CSSProperties}><div className="workspace-register">
+      <div className="register-tools"><button type="button" aria-expanded={railOpen} onClick={()=>setRailOpen(open=>!open)}>
+        {railOpen?'Collapse collaboration':'Show collaboration'}</button></div>
+      <h2>{formal?.name||space.name}</h2><WorkspaceTabs tab={tab} onChange={value=>{setTab(value);if(value==='Chat'||value==='Files')setRailOpen(true)}} unread={unread}/>
       {tab==='Work'&&<>
         {linkError&&<p role="alert">Could not load linked tasks.</p>}
-        <ManagementWork key={selected} state={state} actions={taskActions} workspace={selected} taskIds={[...ids]} onChild={id=>updateDraft({parent:id})}/>
+        <ManagementWork key={selected} state={state} actions={taskActions} workspace={selected} taskIds={[...ids]} saveAction={async (line,master)=>{
+          const result=await capture({id:'workspace:'+selected,mode:'automatic',filter:{...emptyFilter(),workspace:selected}} as Pad,
+            [line],master,!formal?{space:selected}:undefined)
+          if(!result.remainder)setLinkRevision(value=>value+1)
+          return result.remainder
+        }}/>
         {<form className="discussion-form" onSubmit={async event=>{
           event.preventDefault()
           if(busy||!text.trim())return
@@ -455,17 +482,19 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
           <button type="submit">Add member</button>
         </form>}
       </>}
-    </>}
+    </div><aside className="workspace-collaboration" aria-label="Workspace collaboration" hidden={!railOpen||taskOpen}>
+      <label>Collaboration panel width<input type="range" min={28} max={55} value={railWidth} onChange={event=>setRailWidth(Number(event.target.value))}/></label>
     {tab==='Chat'&&space&&<section className="workspace-threads" aria-label="Project task threads">
       <h3>Task discussions</h3>
       <ul>{tasks.map(task=><li key={task.id}><button type="button" onClick={()=>taskActions.discuss?.(task.id)}>{task.text}</button></li>)}</ul>
     </section>}
     {visited.filter(id=>spaces?.some(space=>space.id===id)).map(id=>
-      <div key={id} hidden={id!==selected||(tab!=='Chat'&&tab!=='Files')}>
-        <ConnectedDiscussion db={db} email={email} kind="space" target={id} activityChanged={activityChanged}
+      <div key={id} hidden={id!==selected}>
+        <ConnectedDiscussion db={db} email={email} kind="space" target={id} activityChanged={activityChanged} taskIds={id===selected?tasks.map(task=>task.id):undefined} openThread={openThread}
           messageId={id===selected?messageId:undefined} fileName={id===selected?fileName:undefined}
           convert={id===selected?source=>{updateDraft({message:source.id,text:text.trim()?text:source.body});setTab('Work')}:undefined} section={tab==='Files'?'Files':'Chat'}/>
       </div>)}
+    </aside></div>}
   </section>
 }
 
@@ -502,18 +531,44 @@ export function ConnectedTaskHistory({db,task}:{db:SupabaseClient;task:string}){
   </li>)}</ol>:<p>No recorded task history.</p>
 }
 
-export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnread,readingRevision}:{
-  db:SupabaseClient;email:string;taskLabels:Map<string,string>;readingRevision:number;openTask:(id:string,message?:string)=>void;
+export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnread,readingRevision,state,review}:{
+  db:SupabaseClient;email:string;taskLabels:Map<string,string>;readingRevision:number;state:State;review:ReactNode;openTask:(id:string,message?:string)=>void;
   openMessage:(space:string,message:string)=>void;onUnread:(count:number)=>void
 }){
   const [items,setItems]=useState<Notification[]>([])
   const [unreadOnly,setUnreadOnly]=useState(true)
   const [filter,setFilter]=useState('')
+  const [selection,setSelection]=useState('')
+  const [preview,setPreview]=useState('')
+  const [snoozes,setSnoozes]=useState<Record<string,string>>({})
+  const activeItem=items.find(item=>item.kind+item.id===selection)
   const [error,setError]=useState(false)
   const [saving,setSaving]=useState('')
   const [revision,setRevision]=useState(0)
   const refresh=()=>setRevision(value=>value+1)
   const refreshRevision=useRefreshRevision(true)
+  useEffect(()=>{
+    let active=true
+    void db.from('centurian_inbox_snoozes').select('notification_key,until_at').then(({data})=>{
+      if(active)setSnoozes(Object.fromEntries((data||[]).map(row=>[row.notification_key,row.until_at])))
+    })
+    return ()=>{active=false}
+  },[db,revision,refreshRevision])
+  useEffect(()=>{
+    if(!activeItem||activeItem.kind==='Allocation')return
+    let active=true
+    void db.from('centurian_messages').select('body').eq('id',activeItem.target).maybeSingle().then(({data})=>{
+      if(active)setPreview(data?.body||'Message unavailable')
+    })
+    return ()=>{active=false}
+  },[db,activeItem])
+  async function snooze(item:Notification){
+    const key=item.kind+item.id
+    const until=new Date(Date.now()+3600000).toISOString()
+    const {error}=await db.from('centurian_inbox_snoozes').upsert({notification_key:key,until_at:until},{onConflict:'user_id,notification_key'})
+    if(error){setError(true);return}
+    setSnoozes(current=>({...current,[key]:until}));setSelection('')
+  }
   useEffect(()=>{
     let active=true
     void Promise.allSettled([
@@ -555,22 +610,48 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
       refresh()
     }finally{setSaving('')}
   }
-  const displayed=items.filter(item=>(!unreadOnly||!item.read_at)&&(!filter||item.kind===filter))
+  function title(item:Notification){
+    return item.kind==='Mention'?'Workspace mention from '+item.author:item.kind==='Task mention'?
+      'Task mention · '+(taskLabels.get(item.task||'')||'Task unavailable'):'Task allocation · '+(taskLabels.get(item.target)||'Task unavailable')
+  }
+  function open(item:Notification){
+    if(item.space)openMessage(item.space,item.target)
+    else openTask(item.task||item.target,item.task?item.target:undefined)
+  }
+  const displayed=items.filter(item=>(!unreadOnly||!item.read_at)&&
+    (!filter||(filter==='Allocation'?item.kind==='Allocation':filter==='Mentions'&&item.kind!=='Allocation'))&&
+    (!snoozes[item.kind+item.id]||Date.parse(snoozes[item.kind+item.id])<=Date.now()))
+  const requests=Object.values(state.tasks).filter(task=>task.requester==='Me'&&task.owner!=='Me')
   return <section className="simple-view" aria-label="Inbox">
-    <h1>Inbox</h1>
-    <button type="button" onClick={refresh}>Refresh inbox</button>
-    <label className="check-label"><input type="checkbox" checked={unreadOnly} onChange={event=>setUnreadOnly(event.target.checked)}/>Unread only</label>
-    <label>Notification type <select value={filter} onChange={event=>setFilter(event.target.value)}>
-      <option value="">All notifications</option><option>Allocation</option><option>Mention</option><option>Task mention</option>
-    </select></label>
+    <header className="section-heading"><div><h1>Inbox</h1><p>Messages, allocations and decisions</p></div><button type="button" onClick={refresh}>Refresh inbox</button></header>
+    <div className="tabs inbox-categories">
+      {[['','All notifications'],['Mentions','Messages & Mentions'],['Allocation','New Allocations'],['Requests','My Requests'],['Review','For Review']].map(([value,label])=>
+        <button type="button" key={value} aria-pressed={filter===value} onClick={()=>{setFilter(value);setSelection('')}}>{label}</button>)}
+    </div>
     {error&&<p role="alert">Could not load or update some notifications.</p>}
-    {!displayed.length&&<p>No notifications in this view.</p>}
-    <ol className="inbox">{displayed.map(item=><li key={item.kind+item.id} data-unread={!item.read_at}>
-      <button type="button" onClick={()=>item.space?openMessage(item.space,item.target):openTask(item.task||item.target,item.task?item.target:undefined)}>
-        {item.kind==='Mention'?'Workspace mention from '+item.author:item.kind==='Task mention'?'Task mention · '+(taskLabels.get(item.task||'')||'Task unavailable'):'Task allocation · '+(taskLabels.get(item.target)||'Task unavailable')}
-      </button>
-      <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('en-GB')}</time>
-      {!item.read_at&&<button type="button" disabled={Boolean(saving)} onClick={()=>void markRead(item)}>Mark read</button>}
-    </li>)}</ol>
+    {filter==='Review'?review:filter==='Requests'?<ul className="inbox">{requests.map(task=>
+      <li key={task.id}><button type="button" onClick={()=>openTask(task.id)}>{task.text}</button>
+        <span className={'chip'+(!task.done&&task.due&&task.due<today()?' overdue':'')}>{task.done?'Complete':task.due&&task.due<today()?'Overdue':'Open'}</span></li>)}</ul>:
+    <div className="inbox-layout">
+      <div>
+        <label className="check-label"><input type="checkbox" checked={unreadOnly} onChange={event=>setUnreadOnly(event.target.checked)}/>Unread only</label>
+        {!displayed.length&&<p>No notifications in this view.</p>}
+        <ol className="inbox">{displayed.map(item=><li key={item.kind+item.id} data-unread={!item.read_at} data-selected={selection===item.kind+item.id}>
+          <button type="button" onClick={()=>{setPreview('');setSelection(item.kind+item.id)}}>{title(item)}</button>
+          <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</time>
+        </li>)}</ol>
+      </div>
+      <section className="inbox-reader" aria-label="Reading pane">
+        {activeItem?<><span className="chip">{activeItem.kind}</span><h2>{title(activeItem)}</h2>
+          <time dateTime={activeItem.created_at}>{new Date(activeItem.created_at).toLocaleString('en-GB')}</time>
+          {activeItem.kind!=='Allocation'&&<p className="message-body">{preview||'Loading message…'}</p>}
+          <div className="button-pair">
+            <button type="button" className="primary" onClick={()=>open(activeItem)}>{activeItem.kind==='Allocation'?'Open task':'Open conversation'}</button>
+            {!activeItem.read_at&&<button type="button" disabled={Boolean(saving)} onClick={()=>void markRead(activeItem)}>Mark read</button>}
+            <button type="button" onClick={()=>void snooze(activeItem)}>Snooze for 1 hour</button>
+          </div>
+        </>:<p>Select an item to read it here.</p>}
+      </section>
+    </div>}
   </section>
 }

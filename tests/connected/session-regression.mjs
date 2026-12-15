@@ -248,7 +248,7 @@ try{
     const text='Daily plan master'
     const {id:canonical}=result(await owner.client.from('tasks').select('id').eq('description',text).single(),'find meeting action')
     await pageA.getByRole('button',{name:'Refresh tasks',exact:true}).click()
-    await pageA.getByRole('button',{name:'Open team meeting',exact:true}).click()
+    await pageA.getByRole('button',{name:'Meetings',exact:true}).click()
     const meeting=pageA.getByRole('region',{name:'Team meeting actions'})
     await meeting.getByRole('checkbox',{name:'Me',exact:true}).check()
     await meeting.getByRole('button',{name:'Edit '+text,exact:true}).waitFor()
@@ -314,6 +314,7 @@ try{
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Inbox'}).click()
     await pageB.getByRole('button',{name:'Refresh inbox'}).click()
     await pageB.getByRole('button',{name:/^Task mention · /}).first().click()
+    await pageB.getByRole('button',{name:'Open conversation',exact:true}).click()
     await pageB.getByRole('complementary',{name:'Task details'}).getByText('Meeting action '+token+' '+token,{exact:true}).waitFor()
     const inboxDiscussion=pageB.getByRole('complementary',{name:'Task details'})
     const unreadTasks=result(await member.client.rpc('unread_task_discussions'),'read discussion unread state')
@@ -326,9 +327,10 @@ try{
     assert.ok(read.read_at)
     const remaining=result(await member.client.rpc('unread_task_discussions'),'confirm task cursor')
     assert.ok(!remaining.some(row=>row.task_id===canonical))
-    await pageA.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work',exact:true}).click()
+    await pageA.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Meetings',exact:true}).click()
     await pageA.getByRole('region',{name:'Team meeting actions'}).getByRole('button',{name:'Discuss '+text,exact:true}).click()
     const original=panel.getByRole('listitem').filter({hasText:'Meeting action '+token+' '+token})
+    await original.getByText('Thread and replies',{exact:true}).click()
     await original.getByRole('button',{name:'Reply',exact:true}).click()
     await panel.getByRole('textbox',{name:'Message',exact:true}).fill('Follow-up from the notebook meeting')
     await panel.getByRole('button',{name:'Send message',exact:true}).click()
@@ -374,6 +376,23 @@ try{
     result(await owner.client.storage.from('task-evidence').upload(cancelled,Buffer.from('cancel')),'upload pending cancellation fixture')
     result(await owner.client.storage.from('task-evidence').remove([cancelled]),'remove unpublished task file')
     assert.ok((await owner.client.storage.from('task-evidence').download(cancelled)).error)
+  })
+  await test('shared meeting records retain canonical links and respect workspace permissions',async()=>{
+    const taskRow=result(await owner.client.from('tasks').select('id,project_id').eq('description','Daily plan master').single(),'meeting task')
+    const meeting=randomUUID()
+    const record={p_id:meeting,p_workspace:taskRow.project_id,p_date:'2026-12-15',p_title:'Tender coordination',
+      p_agenda:'Design pack',p_discussion:'Confirm ownership',p_aob:'Review lead times',p_tasks:[taskRow.id]}
+    result(await owner.client.rpc('save_workspace_meeting',record),'save workspace meeting')
+    const history=result(await member.client.from('centurian_workspace_meetings').select('title,centurian_workspace_meeting_actions(task_id)')
+      .eq('id',meeting).single(),'member sees shared notes and canonical action')
+    assert.deepEqual(history,{title:'Tender coordination',centurian_workspace_meeting_actions:[{task_id:taskRow.id}]})
+    assert.ok((await member.client.rpc('save_workspace_meeting',{...record,p_title:'Overwrite by member'})).error)
+    assert.deepEqual(result(await nonmember.client.from('centurian_workspace_meetings').select('id').eq('id',meeting),'nonmember meeting denial'),[])
+    assert.ok((await nonmember.client.rpc('save_workspace_meeting',{...record,p_id:randomUUID()})).error)
+    const prefs=await member.client.from('centurian_inbox_snoozes').upsert({notification_key:'fixture',until_at:new Date(Date.now()+3600000).toISOString()},
+      {onConflict:'user_id,notification_key'})
+    result(prefs,'save own snooze')
+    assert.deepEqual(result(await owner.client.from('centurian_inbox_snoozes').select('notification_key'),'no cross-user snooze access'),[])
   })
   await test('Inbox renders notifications beyond the first REST page',async()=>{
     sql(`insert into public.task_notifications(task_id,recipient) select '${task}','${member.email}' from generate_series(1,105);`)

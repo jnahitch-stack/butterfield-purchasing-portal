@@ -5,7 +5,7 @@ export type Scope = 'My Work' | 'Team' | 'My Requests' | 'Unallocated'
 export type Status = 'Open' | 'Complete'
 export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string; priority?: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
-export type Message = { id: string; author: string; text: string; task?: string; attachments?:string[] }
+export type Message = { id: string; author: string; text: string; task?: string; at?:string; attachments?:string[] }
 export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; completedAt?: string; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[]; unreadDiscussion?:boolean; messageCount?:number; fileCount?:number }
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour; workspace?:string; urgent?:boolean; planDate?:string }
@@ -119,7 +119,7 @@ export function taskTree(state: State, pad: Pad, now=Date.now(),expandReferences
   return { matched, children }
 }
 
-export type Destination = { pad: string; before?: string; after?: string; parent?: string }
+export type Destination = { pad: string; before?: string; after?: string; parent?: string; promote?:boolean }
 export type Result = { state: State; message: string }
 
 export function arrange(state: State, taskId: string, sourceId: string, destination: Destination, mode: 'move' | 'link'): Result {
@@ -128,8 +128,15 @@ export function arrange(state: State, taskId: string, sourceId: string, destinat
   const task = state.tasks[taskId]
   if (!target || !source || !task) return { state, message: 'That action or notepad is unavailable.' }
   if (destination.parent) {
-    if (sourceId !== destination.pad) return { state, message: 'Move or link the action first. Then change its parent within that notepad.' }
+    if (mode==='link') return {state,message:'Use Move to change the shared hierarchy.'}
     return reparent(state, taskId, destination.parent)
+  }
+  if(destination.promote){
+    if(mode==='link'||!task.parent)return {state,message:'Only a child can be promoted in Move mode.'}
+    const result=reparent(state,taskId)
+    if(result.state===state||target.mode==='automatic')return result
+    return {...result,state:{...result.state,pads:state.pads.map(pad=>pad.id===target.id?
+      {...pad,references:[...new Set([...pad.references,taskId])]}:pad)}}
   }
   if (target.mode === 'automatic') return { state, message: 'This notepad uses filters. Change the action’s details explicitly to make it match.' }
   if (source.mode === 'automatic' && mode === 'move') return { state, message: 'This view uses filters. Choose Link to add the action to a manual notepad.' }

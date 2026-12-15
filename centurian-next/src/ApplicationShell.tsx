@@ -1,10 +1,11 @@
-import { Bell, BookOpen, BriefcaseBusiness, Inbox, Search } from 'lucide-react'
+import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, Inbox, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Avatar } from './Design'
 
-export type View = 'My Work' | 'Workspaces' | 'Inbox'
+export type View = 'My Work' | 'Meetings' | 'Workspaces' | 'Inbox'
 const navigation = [
   {name:'My Work',route:'work',Icon:BookOpen},
+  {name:'Meetings',route:'meetings',Icon:CalendarDays},
   {name:'Workspaces',route:'workspaces',Icon:BriefcaseBusiness},
   {name:'Inbox',route:'inbox',Icon:Inbox}
 ] as const

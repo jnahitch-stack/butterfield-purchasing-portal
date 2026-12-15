@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, Paperclip, MessageCircle, Plus } from 'lucide-react'
 import { Avatar, ChipPicker, Popover } from './Design'
 import { departmentStyle, priorities } from './design'
-import { departments, people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
+import { descendants, departments, people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
 
 export type RowActions = {
   createWorkspace?: (label: string) => Promise<string>
@@ -122,8 +122,8 @@ function RowMenu({ state, task, pad, previous, next, actions, register }: {
   </details>
 }
 
-export function TaskRows({ state, pad, tree, actions, dragging,register }: {
-  state: State; pad: Pad; tree: ReturnType<typeof import('./model').taskTree>; actions: RowActions; dragging: boolean; register?:boolean
+export function TaskRows({ state, pad, tree, actions, dragging,register,editor }: {
+  state: State; pad: Pad; tree: ReturnType<typeof import('./model').taskTree>; actions: RowActions; dragging: boolean; register?:boolean; editor?:(parent:string)=>React.ReactNode
 }) {
   function group(parent: string | undefined, depth: number, seen: Set<string>) {
     const keys = tree.children.get(parent) || []
@@ -135,6 +135,10 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
       const totals = progress(state.tasks, key)
       const foldKey = pad.id + ':' + key
       const folded = state.folded.includes(foldKey)
+      const remaining=folded?[...descendants(state.tasks,key)].filter(id=>id!==key)
+        .map(id=>state.tasks[id]).filter(child=>child&&status(state.tasks,child)!=='Complete'&&child.rawStatus!=='Cancelled'):[]
+      const urgent=remaining.filter(child=>child.priority==='Urgent').length
+      const late=remaining.filter(child=>child.due&&child.due<today()).length
       const previous = keys[index - 1], next = keys[index + 1]
       const priority=task.priority||'Normal'
       const completed=status(state.tasks,task)==='Complete'
@@ -151,7 +155,7 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
         style={{ '--depth': Math.min(4, depth) } as React.CSSProperties}>
         <div className={'task-card'+(totals.total?' master':'')} data-appearance={appearance} style={departmentStyle(task.department)}>
         <div className="task-line" data-drop-pad={pad.id} data-drop-task={key}>
-          {!context && !register && <button type="button" className="grip" aria-label={'Drag ' + task.text}
+          {!context && <button type="button" className="grip" aria-label={'Drag ' + task.text}
             title="Drag; Alt+arrow to reorder or nest" onKeyDown={keyboard}
             onPointerDown={event => actions.drag(event, task, pad)}><GripVertical size={15} aria-hidden="true"/></button>}
           {children.length > 0 && <button type="button" className="glyph" aria-label={'Toggle subtasks of ' + task.text}
@@ -161,6 +165,11 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
             onChange={event => actions.update(task, { done: event.target.checked }, event.target.checked ? 'Completed action' : 'Reopened action')}/>}
           {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update}/>}
           {!!totals.total && <span className="counter" aria-label={totals.complete + ' of ' + totals.total + ' subtasks complete'}>{totals.complete}/{totals.total}</span>}
+          {folded&&remaining.length>0&&<span className={'chip'+(urgent||late?' overdue':'')}>
+            {remaining.length} open{urgent?' · '+urgent+' urgent':''}{late?' · '+late+' overdue':''}
+          </span>}
+          {!context&&actions.child&&<button type="button" className="glyph" aria-label={'Add child to '+task.text}
+            onClick={()=>actions.child?.(key)}><Plus size={15} aria-hidden="true"/></button>}
           {!context && <button type="button" className="glyph discussion" aria-label={'Open details for ' + task.text}
             onClick={() => actions.open(key)}>{register?<ChevronRight size={15} aria-hidden="true"/>:<MessageCircle size={15} aria-hidden="true"/>}{task.unreadDiscussion&&<sup aria-label="Unread discussion">●</sup>}{!register&&!task.unreadDiscussion&&task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
           {!context&&register&&actions.discuss&&<button type="button" className="glyph discussion" aria-label={'Discuss '+task.text}
@@ -193,9 +202,13 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
         </div>}
         </div>
         {dragging && <div className="drop-child" data-drop-pad={pad.id} data-drop-parent={key}>Drop to nest under {task.text}</div>}
+        {editor?.(key)}
         {!folded && group(key, depth + 1, new Set(seen).add(key))}
       </div>]
     })
   }
-  return <>{group(undefined, 0, new Set())}</>
+  return <>
+    {dragging&&<div className="drop-child" data-drop-pad={pad.id} data-drop-promote="true">Drop here to promote to a master</div>}
+    {group(undefined, 0, new Set())}
+  </>
 }

@@ -72,6 +72,31 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     pending.current = padId
     commit({ ...state, pads: [...state.pads, pad], focus: undefined }, 'Notepad created.')
   }
+  function writer(pad:Pad,parent?:string){
+    return <form className={'write-line'+(parent?' inline-child':'')} data-drop-pad={pad.id} onSubmit={async event=>{
+                event.preventDefault()
+                if(saving)return
+                setSaving(pad.id)
+                try{
+                const {remainder,outside}=await capture(pad,(drafts[pad.id]||'').split(/\r?\n/),parent)
+                setSavedOutside({...savedOutside,[pad.id]:outside})
+                setDrafts({...drafts,[pad.id]:remainder})
+                if(!remainder)setChildFor({...childFor,[pad.id]:''})
+                }finally{setSaving(undefined);requestAnimationFrame(()=>fields.current.get(pad.id)?.focus())}
+              }}>
+                {savedOutside[pad.id]&&<button type="button" className="child-mode" onClick={()=>actions.open(savedOutside[pad.id]!)}>Open action saved outside this view</button>}
+                {childFor[pad.id]&&<button type="button" className="child-mode" onClick={()=>setChildFor({...childFor,[pad.id]:''})}>
+                  Child of {state.tasks[childFor[pad.id]]?.text} ×</button>}
+                <textarea rows={1} ref={field=>{if(field)fields.current.set(pad.id,field);else fields.current.delete(pad.id)}}
+                  onBlur={()=>{if(parent&&!(drafts[pad.id]||'').trim()&&saving!==pad.id)setChildFor(current=>({...current,[pad.id]:''}))}}
+                  readOnly={saving===pad.id} aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
+                  value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
+                  onKeyDown={event=>{
+                    if(event.key==='Escape'&&parent&&!(drafts[pad.id]||'').trim()){event.stopPropagation();setChildFor(current=>({...current,[pad.id]:''}));return}
+                    if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
+                <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
+              </form>
+  }
   const stacking=[...state.pads].sort((a,b)=>a.z-b.z).map(pad=>pad.id)
   return <>
     <div className="desk-tools">
@@ -86,6 +111,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
         <button type="button" onClick={()=>create('Daily plan',today())}>New daily plan</button>
       </form>
       <div className="desk-actions">
+        <button type="button" onClick={()=>setState({...state,folded:[]})}>Expand all tasks</button>
+        <button type="button" onClick={()=>setState({...state,folded:state.pads.flatMap(pad=>Object.keys(state.tasks).map(id=>pad.id+':'+id))})}>Collapse all tasks</button>
         {state.focus && <button type="button" onClick={() => setState({ ...state, focus: undefined })}>Restore desk</button>}
         <label>When dragging to another pad <select aria-label="Drag mode" value={dragMode}
           onChange={event => setDragMode(event.target.value as 'move' | 'link')}><option value="move">Move</option><option value="link">Link same task</option></select></label>
@@ -113,7 +140,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
           const tree = taskTree(state, pad,now)
           const rowActions: RowActions = {
             ...actions,
-            child: task => { setChildFor({ ...childFor, [pad.id]: task }); fields.current.get(pad.id)?.focus() },
+            child: task => { setChildFor(current=>({...current,[pad.id]:task})); requestAnimationFrame(()=>fields.current.get(pad.id)?.focus()) },
             drag: (event, task, source) => movement.start(event, task.text, dragMode,
               (destination: Destination, mode) => actions.arrange(task.id, source.id, destination, mode))
           }
@@ -170,29 +197,10 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
             {!pad.collapsed && <>
               <div className="pad-body" data-drop-pad={pad.id}>
                 {pad.planDate&&<p className="plan-date"><time dateTime={pad.planDate}>{new Date(pad.planDate+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time></p>}
-                <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag}/>
+                <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag} editor={parent=>childFor[pad.id]===parent?writer(pad,parent):null}/>
                 {!tree.matched.size&&<p className="empty-pad">{pad.references.length||pad.mode==='automatic'?'No matching actions.':'Write the first action below.'}</p>}
               </div>
-              <form className="write-line" data-drop-pad={pad.id} onSubmit={async event=>{
-                event.preventDefault()
-                if(saving)return
-                setSaving(pad.id)
-                try{
-                const {remainder,outside}=await capture(pad,(drafts[pad.id]||'').split(/\r?\n/),childFor[pad.id])
-                setSavedOutside({...savedOutside,[pad.id]:outside})
-                setDrafts({...drafts,[pad.id]:remainder})
-                if(!remainder)setChildFor({...childFor,[pad.id]:''})
-                }finally{setSaving(undefined);requestAnimationFrame(()=>fields.current.get(pad.id)?.focus())}
-              }}>
-                {savedOutside[pad.id]&&<button type="button" className="child-mode" onClick={()=>actions.open(savedOutside[pad.id]!)}>Open action saved outside this view</button>}
-                {childFor[pad.id]&&<button type="button" className="child-mode" onClick={()=>setChildFor({...childFor,[pad.id]:''})}>
-                  Child of {state.tasks[childFor[pad.id]]?.text} ×</button>}
-                <textarea rows={1} ref={field=>{if(field)fields.current.set(pad.id,field);else fields.current.delete(pad.id)}}
-                  readOnly={saving===pad.id} aria-label={'Write in '+pad.name} placeholder={childFor[pad.id]?'Write a child action…':'Write a line…'}
-                  value={drafts[pad.id]||''} onChange={event=>setDrafts({...drafts,[pad.id]:event.target.value})}
-                  onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
-                <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
-              </form>
+              {!childFor[pad.id]&&writer(pad)}
               {!state.focus&&<>
                 <div className="resize-east" onPointerDown={event=>begin(event,'e')}/>
                 <div className="resize-south" onPointerDown={event=>begin(event,'s')}/>

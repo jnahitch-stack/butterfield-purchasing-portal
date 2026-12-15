@@ -5,7 +5,7 @@ import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
 import { Accountability } from './Accountability'
 import { useConnectedSearch } from './connectedSearch'
 import { Desk } from './Desk'
-import { ManagementWork } from './ManagementWork'
+import { MeetingRoom } from './MeetingRoom'
 import { arrange, defaultCompletion, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, captureSpaceTask, updateRegisteredTask } from './taskGateway'
 import type { Register } from './stagingService'
@@ -81,7 +81,6 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   },[db,readingRevision])
   const [unread,setUnread]=useState(0)
   const [requestsUnread,setRequestsUnread]=useState(0)
-  const [meeting,setMeeting]=useState(false)
   const [panel,setPanel]=useState<'details'|'discussion'|'files'>('discussion')
   function showTask(task:string,section:'details'|'discussion'|'files'){
     setPanel(section)
@@ -230,28 +229,28 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     ]} unread={unread+requestsUnread} status={status?<span role="alert">{status}</span>:'Connected'}
     controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button>
       {referenceUndo.at(-1)?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
-    <div className={'application-body'+(canonical&&(route.view!=='My Work'||meeting)?' panel-open':'')}>
+    <div className={'application-body'+(canonical&&(route.view!=='My Work')?' panel-open':'')}>
     <div className="application-content">
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
       <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.task?undefined:route.message} fileName={route.task?undefined:route.file}
+        taskOpen={Boolean(canonical)} openThread={(task,message)=>{setPanel('discussion');navigate('Workspaces',{task,message,space:route.space})}}
         choose={id=>navigate('Workspaces',{space:id})} state={state} taskActions={taskActions} unread={unreadSpaces.includes(route.space)} activityChanged={activityChanged} capture={capture} reload={reload}/>
     </div>
     <div className="inbox-view" hidden={route.view!=='Inbox'}>
-      <ConnectedInbox db={db} email={register.email} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
+      <ConnectedInbox db={db} email={register.email} state={state}
+        review={<Accountability db={db} email={register.email} openTask={id=>showTask(id,'details')} onUnread={setRequestsUnread}/>} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
         openTask={(task,message)=>{setPanel('discussion');navigate(route.view,{task,space:route.space,message})}} openMessage={openMessage} onUnread={setUnread} readingRevision={readingRevision}/>
-      <div className="simple-view"><Accountability db={db} email={register.email} openTask={id=>showTask(id,'details')} onUnread={setRequestsUnread}/></div>
+
     </div>
+    <div className="team-meeting" hidden={route.view!=='Meetings'}><MeetingRoom db={db} state={state} actions={taskActions} storageKey={key}
+      capture={async(text,workspace,parent)=>(await capture({id:'meeting:'+workspace,mode:'automatic',workspace,filter:emptyFilter()} as Pad,[text],parent)).remainder}/></div>
     <div hidden={route.view!=='My Work'} className="desk-view">
-    <div className="meeting-switch"><button type="button" aria-pressed={meeting} onClick={()=>setMeeting(value=>!value)}>
-      {meeting?'Back to notebooks':'Open team meeting'}</button></div>
-    <div className="team-meeting" hidden={!meeting}><ManagementWork state={state} actions={taskActions}/></div>
-    <div className="desk-view" hidden={meeting}>
-    <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{editReferences(next);notice(text)}}
+<Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{editReferences(next);notice(text)}}
       capture={capture} message={notice} actions={{
         update,open:task=>showTask(task,'discussion'),nest,createWorkspace:canCreate?createWorkspace:undefined,
         arrange:(task,source,target,mode)=>{
-          if(target.parent){
-            if(source!==target.pad){notice('Move or link the action first. Then change its parent within that notepad.');return}
+          if(target.parent||target.promote){
+            if(mode==='link'){notice('Use Move to change the shared hierarchy.');return}
             void nest(task,target.parent);return
           }
           const result=arrange(state,task,source,target,mode);editReferences(result.state);notice(result.message)
@@ -259,11 +258,10 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         remove:(task,pad)=>editReferences({...state,pads:pads.map(item=>item.id===pad?{...item,references:item.references.filter(ref=>ref!==task)}:item)}),
         fold:(task,pad)=>{const fold=pad+':'+task;setFolded(current=>current.includes(fold)?current.filter(item=>item!==fold):[...current,fold])}
       }}/>
-    </div>
     </div></div>
     {route.task&&!canonical&&<p role="status">This task is unavailable or you do not have access.</p>}
     {register.tasks.filter(row=>row.id===route.task||visitedTasks.includes(row.id)).map(task=>
-      <aside key={task.id} hidden={task.id!==route.task} className={'drawer'+(route.view!=='My Work'||meeting?' detail-rail':'')} aria-label="Task details">
+      <aside key={task.id} hidden={task.id!==route.task} className={'drawer'+(route.view!=='My Work'?' detail-rail':'')} aria-label="Task details">
       <header><span className="eyebrow">{task.projectLabel}</span>
         <button type="button" onClick={()=>navigate(route.view,{space:route.space,message:route.message})}>Close task details</button>
       </header>
