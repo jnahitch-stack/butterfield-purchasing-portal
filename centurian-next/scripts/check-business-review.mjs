@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 
@@ -7,6 +9,11 @@ const browser=await chromium.launch({
   executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
   args:['--no-sandbox']
 })
+const visuals=process.env.CENTURIAN_REVIEW_SCREENSHOTS
+if(visuals)await mkdir(visuals,{recursive:true})
+async function capture(page,name){
+  if(visuals)await page.screenshot({path:join(visuals,name+'.png'),animations:'disabled'})
+}
 try {
   const page=await browser.newPage({viewport:{width:1440,height:930}})
   const remoteRequests=[]
@@ -20,6 +27,7 @@ try {
   await label.waitFor()
   const nav=page.getByRole('navigation',{name:'Primary'})
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['My Work','Workspaces','Inbox'])
+  await capture(page,'01-my-work-desktop')
   const pad=page.getByRole('region',{name:'Harbour Retail',exact:true})
   const handle=pad.getByRole('button',{name:'Move notepad Harbour Retail'})
   const before=await pad.boundingBox()
@@ -45,12 +53,23 @@ try {
     return transfer
   })
   await drawer.getByRole('region',{name:'Review files'}).dispatchEvent('drop',{dataTransfer:taskDrop})
+  await drawer.getByRole('button',{name:'Upload files',exact:true}).click()
   await drawer.getByRole('button',{name:'Download task-dummy.txt',exact:true}).waitFor()
   await taskDrop.dispose()
   await drawer.getByRole('button',{name:'Files',exact:true}).click()
   await drawer.getByRole('button',{name:'Download task-dummy.txt',exact:true}).waitFor()
   await drawer.getByRole('button',{name:'Close task details',exact:true}).click()
+  await page.getByRole('button',{name:'Open team meeting',exact:true}).click()
+  const team=page.getByRole('region',{name:'Team meeting actions'})
+  await team.getByRole('checkbox',{name:'Alex Morgan',exact:true}).check()
+  await team.getByRole('textbox',{name:'Meeting topic'}).fill('Tender review')
+  await team.getByRole('button',{name:'Edit Check supplier prices',exact:true}).waitFor()
+  await capture(page,'02-team-review-desktop')
   await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
+  const project=page.getByRole('region',{name:'Project meeting actions'})
+  await project.getByRole('button',{name:'Open details for Check supplier prices',exact:true}).click()
+  await capture(page,'03-workspace-details-desktop')
+  await page.getByRole('button',{name:'Close task details',exact:true}).click()
   await page.getByRole('button',{name:'Chat',exact:true}).click()
   await page.getByRole('textbox',{name:'Workspace message'}).fill('Review chat exercise')
   await page.getByRole('button',{name:'Send',exact:true}).click()
@@ -67,6 +86,7 @@ try {
     return transfer
   })
   await tray.dispatchEvent('drop',{dataTransfer:dropped})
+  await tray.getByRole('button',{name:'Upload files',exact:true}).click()
   await tray.getByRole('button',{name:'Download dropped-review.txt',exact:true}).waitFor()
   await dropped.dispose()
   const download=page.waitForEvent('download')
@@ -74,11 +94,29 @@ try {
   assert.equal((await download).suggestedFilename(),'review-dummy.txt')
   await nav.getByRole('button',{name:'Inbox',exact:true}).click()
   await page.getByText('Simulated notifications',{exact:true}).waitFor()
+  await capture(page,'04-inbox-desktop')
   await label.waitFor()
   await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
   await page.getByRole('button',{name:'Files',exact:true}).click()
   await page.getByRole('button',{name:'Remove review-dummy.txt',exact:true}).click()
   assert.equal(await page.getByRole('button',{name:'Download review-dummy.txt'}).count(),0)
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1})
+  await mobile.goto(url.href)
+  const mNav=mobile.getByRole('navigation',{name:'Primary'})
+  await mNav.waitFor()
+  await capture(mobile,'05-my-work-mobile')
+  await mobile.getByRole('button',{name:'Open team meeting',exact:true}).click()
+  const mTeam=mobile.getByRole('region',{name:'Team meeting actions'})
+  await mTeam.getByRole('checkbox',{name:'Alex Morgan',exact:true}).check()
+  await capture(mobile,'06-team-review-mobile')
+  await mNav.getByRole('button',{name:'Workspaces',exact:true}).click()
+  await mobile.getByRole('region',{name:'Project meeting actions'}).getByRole('button',{name:'Open details for Check supplier prices',exact:true}).click()
+  await capture(mobile,'07-workspace-details-mobile')
+  await mobile.getByRole('button',{name:'Close task details',exact:true}).click()
+  await mNav.getByRole('button',{name:'Inbox',exact:true}).click()
+  await capture(mobile,'08-inbox-mobile')
+  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  await mobile.close()
   assert.deepEqual(errors,[])
   assert.deepEqual(remoteRequests,/^https?:/.test(url.protocol)?[url.href]:[])
   console.log('PASS: Chromium review package, persistent synthetic label, navigation, drag, inline allocation, chat, add/download/remove file and Inbox. Only the local HTML request.')

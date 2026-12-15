@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, MessageCircle, Plus } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, Paperclip, MessageCircle, Plus } from 'lucide-react'
 import { Avatar, ChipPicker, Popover } from './Design'
 import { departmentStyle, priorities } from './design'
 import { departments, people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
@@ -162,9 +162,11 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
           {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update}/>}
           {!!totals.total && <span className="counter" aria-label={totals.complete + ' of ' + totals.total + ' subtasks complete'}>{totals.complete}/{totals.total}</span>}
           {!context && <button type="button" className="glyph discussion" aria-label={'Open details for ' + task.text}
-            onClick={() => actions.open(key)}>{register?<ChevronRight size={15} aria-hidden="true"/>:<MessageCircle size={15} aria-hidden="true"/>}{!register&&task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
+            onClick={() => actions.open(key)}>{register?<ChevronRight size={15} aria-hidden="true"/>:<MessageCircle size={15} aria-hidden="true"/>}{task.unreadDiscussion&&<sup aria-label="Unread discussion">●</sup>}{!register&&!task.unreadDiscussion&&task.discussion.length > 0 && <sup>{task.discussion.length}</sup>}</button>}
           {!context&&register&&actions.discuss&&<button type="button" className="glyph discussion" aria-label={'Discuss '+task.text}
-            onClick={()=>actions.discuss?.(key)}><MessageCircle size={15} aria-hidden="true"/></button>}
+            onClick={()=>actions.discuss?.(key)}><MessageCircle size={15} aria-hidden="true"/>{task.unreadDiscussion&&<sup aria-label="Unread discussion">●</sup>}{Boolean(task.messageCount||task.discussion.length)&&<small>{task.messageCount||task.discussion.length}</small>}</button>}
+          {!context&&register&&Boolean(task.fileCount)&&<span className="chip" aria-label={task.fileCount+' discussion attachments'}><Paperclip size={12} aria-hidden="true"/>{task.fileCount}</span>}
+          {!context&&register&&<span className="chip register-status">{status(state.tasks,task)}</span>}
         </div>
         {context ? <div className="task-meta">Master task context</div> : <div className="task-meta">
           <Owner task={task} update={actions.update} directory={state.directory}/>

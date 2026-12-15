@@ -84,6 +84,58 @@ try {
   assert.equal(data.pads.find(item=>item.id==='harbour-pad').urgent,true)
   await page.close()
  })
+ await test('dated daily plan links three masters, reorders independently and moves the original subtree reference',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:950}})
+  await page.evaluate(()=>{
+    const key='centurian-next-cn01-v1'
+    const data=JSON.parse(localStorage.getItem(key))
+    const [project,quotes,next]=data.pads
+    quotes.mode='automatic'
+    quotes.filter.workspace='harbour'
+    quotes.desktop={x:16,y:18,w:370,h:500}
+    next.desktop={x:1000,y:18,w:350,h:470}
+    for(const name of ['master-two','master-three','child-two','child-three']){
+      data.tasks[name]={...data.tasks.tender,id:name,text:name,priority:name==='master-three'?'Urgent':'Normal',discussion:[],
+        parent:name==='child-two'?'master-two':name==='child-three'?'master-three':undefined}
+    }
+    data.pads=[quotes,next]
+    localStorage.setItem(key,JSON.stringify(data))
+  })
+  await page.reload()
+  await page.getByRole('button',{name:'New daily plan',exact:true}).click()
+  const pad=notebook(page,'Daily plan')
+  await pad.locator('time[datetime]').waitFor()
+  const date=await pad.locator('time').getAttribute('datetime')
+  assert.match(date,/^\d{4}-\d{2}-\d{2}$/)
+  // Relocate the new plan with its real keyboard grip so the source remains usable.
+  const grip=pad.getByRole('button',{name:'Move notepad Daily plan'})
+  for(let index=0;index<23;index++)await grip.press('ArrowRight')
+  const quotes=notebook(page,'Quotes')
+  for(const master of ['Issue Harbour tender','master-two','master-three']){
+    const menu=quotes.getByLabel('Action options for '+master,{exact:true}).locator('..')
+    await quotes.getByLabel('Action options for '+master,{exact:true}).click()
+    await menu.getByLabel('Other notepad').selectOption({label:'Daily plan'})
+    assert.equal(await menu.getByRole('button',{name:'Move',exact:true}).isDisabled(),true)
+    await menu.getByRole('button',{name:'Link',exact:true}).click()
+    await pad.getByRole('button',{name:'Edit '+master,exact:true}).waitFor()
+  }
+  const id=await pad.getAttribute('data-pad')
+  const third=pad.getByRole('button',{name:'Drag master-three',exact:true})
+  await third.press('Alt+ArrowUp')
+  await third.press('Alt+ArrowUp')
+  assert.deepEqual((await state(page)).pads.find(item=>item.id===id).references,['master-three','tender','master-two'])
+  const menu=pad.getByLabel('Action options for master-three',{exact:true}).locator('..')
+  await pad.getByLabel('Action options for master-three',{exact:true}).click()
+  await menu.getByLabel('Other notepad').selectOption({label:'Site delivery'})
+  await menu.getByRole('button',{name:'Move',exact:true}).click()
+  await page.reload()
+  assert.equal(await pad.locator('time').getAttribute('datetime'),date)
+  await notebook(page,'Site delivery').getByRole('button',{name:'Edit child-three',exact:true}).waitFor()
+  await quotes.getByRole('button',{name:'Edit child-three',exact:true}).waitFor()
+  assert.deepEqual((await state(page)).pads.find(item=>item.id===id).references,['tender','master-two'])
+  assert.equal((await state(page)).tasks['child-three'].parent,'master-three')
+  await page.close()
+ })
  await test('review menus dismiss without clearing child entry and search retains workspace context',async()=>{
   const page=await pageFor({viewport:{width:1440,height:930}})
   const pad=notebook(page,'Harbour Retail')
@@ -215,16 +267,16 @@ try {
    await page.getByRole('searchbox',{name:'Find a person'}).fill('Alex')
    await page.getByRole('button',{name:'Alex Morgan',exact:true}).click()
    assert.match(await quotes.getByRole('button',{name:'Assign Confirm supplier pricing'}).textContent(),/Alex Morgan$/)
-   await page.getByLabel('Person',{exact:true}).selectOption('Alex Morgan')
+   await page.locator('.filter-bar').getByLabel('Person',{exact:true}).selectOption('Alex Morgan')
    await harbour.getByText('Master task context',{exact:true}).waitFor()
-   await page.getByLabel('Workspace',{exact:true}).selectOption('harbour')
-   await page.getByLabel('Department',{exact:true}).selectOption('Estimating')
-   await page.getByLabel('Status',{exact:true}).selectOption('Open')
-   await page.getByLabel('Deadline',{exact:true}).selectOption('undated')
+   await page.locator('.filter-bar').getByLabel('Workspace',{exact:true}).selectOption('harbour')
+   await page.locator('.filter-bar').getByLabel('Department',{exact:true}).selectOption('Estimating')
+   await page.locator('.filter-bar').getByLabel('Status',{exact:true}).selectOption('Open')
+   await page.locator('.filter-bar').getByLabel('Deadline',{exact:true}).selectOption('undated')
    await page.getByRole('searchbox',{name:'Search',exact:true}).fill('supplier')
    await harbour.getByRole('button',{name:'Edit Confirm supplier pricing'}).waitFor()
    assert.equal(await harbour.getByRole('button',{name:'Edit Confirm survey allowance'}).count(),0)
-   await page.getByRole('button',{name:'Clear filters'}).click()
+   await page.locator('.filter-bar').getByRole('button',{name:'Clear filters'}).click()
    await page.getByLabel('Scope',{exact:true}).selectOption('My Requests')
    await quotes.getByRole('button',{name:'Edit Confirm supplier pricing'}).waitFor()
    await page.getByLabel('Scope',{exact:true}).selectOption('Team')
@@ -338,7 +390,7 @@ try {
    const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1
    const ctx=canvas.getContext('2d',{willReadFrequently:true})
    const luminance=([r,g,b])=>[r,g,b].reduce((a,n,i)=>a+[.2126,.7152,.0722][i]*(n/255<=.04045?n/255/12.92:((n/255+.055)/1.055)**2.4),0)
-   const cards=[...document.querySelectorAll('.task-card')]
+   const cards=[...document.querySelectorAll('.notepad .task-card')]
    const read=()=>Array.from(ctx.getImageData(0,0,1,1).data)
    const layer=colour=>{ctx.fillStyle=colour;ctx.fillRect(0,0,1,1)}
    return cards.map(card=>{

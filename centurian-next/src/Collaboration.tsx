@@ -28,14 +28,15 @@ function Messages({ messages, open }: { messages: Message[]; open: Props['open']
 
 function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>void}){
   const [fileNotice,setFileNotice]=useState('')
+  const [pending,setPending]=useState<File[]>([])
   function addReviewFiles(selected:File[]){
-    const next=[...files]
+    const next=[...pending]
     let skipped=false
     for(const file of selected){
-      if(file.size>5*1024*1024||next.length>=10){skipped=true;continue}
+      if(file.size>5*1024*1024||files.length+next.length>=10){skipped=true;continue}
       next.push(file)
     }
-    onFiles(next)
+    setPending(next)
     setFileNotice(skipped?'Up to 10 files per review area, with a 5 MB limit per file.':'')
   }
   function downloadReviewFile(file:File){
@@ -56,6 +57,15 @@ function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>vo
           event.currentTarget.value=''
         }}/></label>
         {fileNotice&&<p role="status">{fileNotice}</p>}
+        {!!pending.length&&<>
+          <ul aria-label="Pending files">{pending.map((file,index)=><li key={index}>{file.name}
+            <button type="button" aria-label={'Remove pending '+file.name} onClick={()=>setPending(current=>current.filter((_,i)=>i!==index))}>Remove</button>
+          </li>)}</ul>
+          <div className="button-pair">
+            <button type="button" onClick={()=>{onFiles([...files,...pending]);setPending([])}}>Upload files</button>
+            <button type="button" onClick={()=>setPending([])}>Cancel selected files</button>
+          </div>
+        </>}
         <ul>{files.map((file,index)=><li key={index}>
           <button type="button" onClick={()=>downloadReviewFile(file)}>Download {file.name}</button>
           <button type="button" aria-label={'Remove '+file.name} onClick={()=>onFiles(files.filter((_,i)=>i!==index))}>Remove</button>
@@ -63,10 +73,11 @@ function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>vo
       </section>
 }
 
-export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles,actions,onCapture}: Props & {
-  actions:ManagementActions;onCapture:(text:string,parent?:string)=>void;workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles,actions,onCapture,initialTab}: Props & {
+  initialTab?:'Work'|'Chat'|'Files';actions:ManagementActions;onCapture:(text:string,parent?:string)=>void;workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
+  useEffect(()=>{if(initialTab)setTab(initialTab)},[initialTab,workspace])
   const [reference, setReference] = useState('')
   const [child,setChild]=useState('')
   const [,setRevision] = useState(0)
@@ -126,7 +137,7 @@ export function Inbox({ state,open,commit }:Props) {
     <p><span className="simulation"><Bell size={13} aria-hidden="true"/>Simulated notifications</span></p>
     <label className="check-label"><input type="checkbox" checked={unread} onChange={event=>setUnread(event.target.checked)}/>Unread only</label>
     {!items.length&&<p>No notifications in this view.</p>}
-    <ol className="inbox">{items.map(event=><li key={event.id}>
+    <ol className="inbox">{items.map(event=><li key={event.id} data-unread={!event.read}>
       <button type="button" onClick={()=>{
         commit({...state,events:state.events.map(item=>item.id===event.id?{...item,read:true}:item)},'Notification opened.')
         open(event.task)
@@ -136,8 +147,8 @@ export function Inbox({ state,open,commit }:Props) {
   </section>
 }
 
-export function TaskDrawer({ task, state, open, commit, close, workspace, drafts, reviewFiles, onReviewFiles, initialSection }: Props & {
- task:Task; initialSection?:'Details'|'Discussion'; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>;reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+export function TaskDrawer({ task, state, open, commit, close, workspace, drafts, reviewFiles, onReviewFiles, initialSection, rail }: Props & {
+ task:Task; initialSection?:'Details'|'Discussion'; rail?:boolean; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>;reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab,setTab]=useState<string>(initialSection||'Discussion')
   const [eventKind,setEventKind]=useState<Event['kind']>('follow-up')
@@ -156,7 +167,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
     drafts.delete(task.id)
     commit({...state,tasks:{...state.tasks,[task.id]:next}},'Task message saved in this browser.')
   }
-  return <aside className="drawer" aria-label="Task details" onKeyDown={event=>{if(event.key==='Escape')close()}}>
+  return <aside className={'drawer'+(rail?' detail-rail':'')} aria-label="Task details" onKeyDown={event=>{if(event.key==='Escape')close()}}>
     <header><span className="eyebrow">{workspaceName(task.workspace)}</span><button ref={closeButton} type="button" aria-label="Close task details" onClick={close}><X size={18} aria-hidden="true"/></button></header>
     <h2>{task.text}</h2>
     <div className="tabs" aria-label="Task detail sections">{['Discussion','Files','Details','History'].map(name=>
@@ -201,7 +212,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
       commit({...state,tasks:{...state.tasks,[task.id]:{...task,department}},
         events:[{id:id(),task:task.id,kind:'edit',text:'Changed department',at:new Date().toISOString()},...state.events]},'Department saved.')
     }}>{departments.map(name=><option key={name}>{name}</option>)}</select></label></>}
-    {tab==='History'&&<><h3>History</h3><ol className="messages">{state.events.filter(event=>event.task===task.id).map(event=><li key={event.id}>
+    {tab==='History'&&<><h3>History</h3><ol className="messages">{state.events.filter(event=>event.task===task.id).map(event=><li key={event.id} data-unread={!event.read}>
       <span>{event.text}</span><time dateTime={event.at}>{new Date(event.at).toLocaleString('en-GB')}</time></li>)}</ol></>}
   </aside>
 }

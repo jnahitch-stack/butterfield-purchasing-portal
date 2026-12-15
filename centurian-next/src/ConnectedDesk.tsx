@@ -61,6 +61,24 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   const [folded,setFolded]=useState<string[]>([])
   const {route,navigate}=useNavigation()
   const [visitedTasks,setVisitedTasks]=useState<string[]>([])
+  const [counts,setCounts]=useState<Record<string,{messages:number;files:number}>>({})
+  const [unreadTasks,setUnreadTasks]=useState<string[]>([])
+  const [unreadSpaces,setUnreadSpaces]=useState<string[]>([])
+  const [readingRevision,setReadingRevision]=useState(0)
+  function activityChanged(){setReadingRevision(value=>value+1)}
+  useEffect(()=>{
+    let active=true
+    const update=()=>void Promise.all([db.rpc('unread_task_discussions'),db.rpc('centurian_unread_spaces'),db.rpc('task_discussion_summary')])
+      .then(([tasks,spaces,summary])=>{
+        if(!active)return
+        setCounts(Object.fromEntries((summary.data||[]).map((row:{task_id:string;messages:number;files:number})=>[row.task_id,row])))
+        setUnreadTasks(tasks.data?.map((row:{task_id:string})=>row.task_id)||[])
+        setUnreadSpaces(spaces.data?.map((row:{space_id:string})=>row.space_id)||[])
+      })
+    update()
+    const timer=window.setInterval(update,30000)
+    return ()=>{active=false;window.clearInterval(timer)}
+  },[db,readingRevision])
   const [unread,setUnread]=useState(0)
   const [requestsUnread,setRequestsUnread]=useState(0)
   const [meeting,setMeeting]=useState(false)
@@ -97,7 +115,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     requester:row.created_by.toLowerCase()===register.email?'Me':row.created_by,department:row.department,
     workspace:row.project_id||(row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',completedAt:row.completed_at||undefined,rawStatus:row.status,
     priority:(['Normal','Low','High','Urgent'] as const).find(value=>value===row.priority)||'Normal',
-    parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[]
+    parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[],unreadDiscussion:unreadTasks.includes(row.id),messageCount:counts[row.id]?.messages,fileCount:counts[row.id]?.files
   } satisfies Task]))
   const directory={people:[{id:'Me',name:'Me'},{id:'Unallocated',name:'Unallocated'},...register.people],
     workspaces:[...register.projects,...legacyWorkspaces.values()],departments:register.departments}
@@ -216,11 +234,11 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     <div className="application-content">
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
       <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.task?undefined:route.message} fileName={route.task?undefined:route.file}
-        choose={id=>navigate('Workspaces',{space:id})} state={state} taskActions={taskActions} capture={capture} reload={reload}/>
+        choose={id=>navigate('Workspaces',{space:id})} state={state} taskActions={taskActions} unread={unreadSpaces.includes(route.space)} activityChanged={activityChanged} capture={capture} reload={reload}/>
     </div>
     <div className="inbox-view" hidden={route.view!=='Inbox'}>
       <ConnectedInbox db={db} email={register.email} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
-        openTask={(task,message)=>{setPanel('discussion');navigate(route.view,{task,space:route.space,message})}} openMessage={openMessage} onUnread={setUnread}/>
+        openTask={(task,message)=>{setPanel('discussion');navigate(route.view,{task,space:route.space,message})}} openMessage={openMessage} onUnread={setUnread} readingRevision={readingRevision}/>
       <div className="simple-view"><Accountability db={db} email={register.email} openTask={id=>showTask(id,'details')} onUnread={setRequestsUnread}/></div>
     </div>
     <div hidden={route.view!=='My Work'} className="desk-view">
@@ -259,7 +277,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         {historyTask===task.id&&task.id===route.task&&<ConnectedTaskHistory db={db} task={task.id}/>}
       </details>
       {panel==='details'&&task.id===route.task&&<Accountability db={db} email={register.email} task={task.id}/>}
-      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
+      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} activityChanged={activityChanged} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
     </aside>)}
     </div>
   </ApplicationShell>

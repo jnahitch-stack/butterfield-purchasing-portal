@@ -24,8 +24,8 @@ function useRefreshRevision(enabled:boolean){
 const workspaceTabs=['Work','Chat','Files','Programme','Details'] as const
 type WorkspaceTab=typeof workspaceTabs[number]
 
-export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,section='Chat',convert}:{
-  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;fileName?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void
+export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,section='Chat',convert,activityChanged}:{
+  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;fileName?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void;activityChanged?:()=>void
 }){
   const [mentionOptions,setMentionOptions]=useState<{token:string;label:string;kind:string}[]>([])
   const [cursor,setCursor]=useState(0)
@@ -101,9 +101,9 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
     const newest=messages?.at(-1)
     if(!newest)return
     const result=kind==='space'?await db.rpc('centurian_mark_space_read',{p_space:target,p_message:newest.id}):
-      await db.from('centurian_task_mentions').update({read_at:new Date().toISOString()})
-        .eq('task_id',target).eq('recipient',email).lte('created_at',newest.created_at).is('read_at',null)
+      await db.rpc('mark_task_discussion_read',{p_task:target,p_message:newest.id})
     if(result.error)setError('Could not mark this conversation as read.')
+    else activityChanged?.()
   }
 
   function addFiles(incoming:File[]){
@@ -175,12 +175,36 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
       setPicked([])
       if(!direct){setDraft('');setReply(undefined)}
       await refresh()
+      activityChanged?.()
     }catch{
       if(selected.length){
         setRetryAttachment(mode)
         setError('Could not confirm the upload. Your files are still selected.')
       }else setError('Could not confirm delivery. Your draft is still here.')
     }finally{busy.current=false;setPending(false)}
+  }
+
+  async function cancelRetry(){
+    if(busy.current)return
+    busy.current=true;setPending(true);setError('')
+    try{
+      const paths=attachmentBatch.current.map(entry=>entry.metadata.object_path)
+      const table=kind==='space'?'centurian_project_files':'centurian_task_files'
+      if(paths.length){
+        const published=await db.from(table).select('object_path').in('object_path',paths)
+        if(published.error)throw published.error
+        const committed=new Set(published.data.map(row=>row.object_path))
+        const abandoned=paths.filter(path=>!committed.has(path))
+        if(abandoned.length){
+          const removal=await db.storage.from(bucket).remove(abandoned)
+          if(removal.error)throw removal.error
+        }
+        if(committed.size&&retryAttachment==='send'){setDraft('');setReply(undefined)}
+      }
+      setPicked([]);setRetryAttachment(undefined);attachmentBatch.current=[];submission.current=undefined
+      await refresh()
+    }catch{setError('Could not confirm cancellation. The files remain selected so you can retry.')}
+    finally{busy.current=false;setPending(false)}
   }
 
   async function download(file:ProjectFile,showPreview=false){
@@ -242,7 +266,10 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
         {picked.length>0&&<ul>{picked.map((file,index)=><li key={index}>{file.name} <button type="button"
           aria-label={'Remove '+file.name} disabled={locked} onClick={()=>setPicked(picked.filter((_,i)=>i!==index))}>Remove</button></li>)}</ul>}
         {picked.length>0&&!locked&&<button type="button" onClick={()=>{setPicked([]);setError('')}}>Cancel selected files</button>}
-        {retryAttachment?<button type="submit" disabled={pending}>Retry upload</button>:
+        {retryAttachment?<div className="button-pair">
+          <button type="submit" disabled={pending}>Retry upload</button>
+          <button type="button" disabled={pending} onClick={()=>void cancelRetry()}>Cancel pending upload</button>
+        </div>:
           <button type="submit" value="files" disabled={pending||!picked.length}>Upload files</button>}
         <ul>{files.map(file=><li key={file.id} data-selected={file.file_name===fileName}><button type="button" onClick={()=>void download(file,true)}>{file.file_name}</button>
           <button type="button" onClick={()=>void download(file)}>Download {file.file_name}</button></li>)}</ul>
@@ -256,19 +283,20 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
   </section>
 }
 
-export function WorkspaceTabs({tab,onChange,items=workspaceTabs}:{
-  tab:WorkspaceTab;onChange:(tab:WorkspaceTab)=>void;items?:readonly WorkspaceTab[]
+export function WorkspaceTabs({tab,onChange,items=workspaceTabs,unread=false}:{
+  tab:WorkspaceTab;onChange:(tab:WorkspaceTab)=>void;items?:readonly WorkspaceTab[];unread?:boolean
 }){
   return <div className="tabs" aria-label="Workspace sections">
-    {items.map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>onChange(name)}>{name}</button>)}
+    {items.map(name=><button type="button" key={name} aria-pressed={tab===name} onClick={()=>onChange(name)}>{name}{name==='Chat'&&unread&&<span aria-label="Unread chat"> ●</span>}</button>)}
   </div>
 }
 
-export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName,state,taskActions,capture,reload}:{
+export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName,state,taskActions,capture,reload,unread,activityChanged}:{
   db:SupabaseClient;email:string;selected:string;choose:(id:string)=>void;messageId?:string;fileName?:string;
-  state:State;taskActions:ManagementActions;
+  state:State;taskActions:ManagementActions;unread:boolean;activityChanged:()=>void;
   capture:(pad:Pad,lines:string[],parent?:string,spaceTask?:{space:string;message?:string})=>Promise<{remainder:string}>;reload:()=>Promise<void>
 }){
+  const directoryRevision=state.directory?.workspaces.map(space=>space.id).sort().join(',')
   const [spaces,setSpaces]=useState<Space[]>()
   const [spaceRevision,setSpaceRevision]=useState(0)
   const [visited,setVisited]=useState<string[]>([])
@@ -304,7 +332,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
       if(active){setError(Boolean(result.error));setSpaces(result.data||[])}
     })
     return ()=>{active=false}
-  },[db,spaceRevision,refreshRevision])
+  },[db,spaceRevision,refreshRevision,directoryRevision])
   useEffect(()=>{
     let active=true
     void Promise.all([db.from('beta_settings').select('creation_enabled').maybeSingle(),db.rpc('task_admin',{}, {get:true})])
@@ -388,7 +416,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
     </select></label>
     {error&&<p role="alert">Could not load workspaces.</p>}
     {spaces&&selected&&!space&&<p role="status">This workspace is unavailable or you do not have access.</p>}
-    {space&&<><h2>{formal?.name||space.name}</h2><WorkspaceTabs tab={tab} onChange={setTab}/>
+    {space&&<><h2>{formal?.name||space.name}</h2><WorkspaceTabs tab={tab} onChange={setTab} unread={unread}/>
       {tab==='Work'&&<>
         {linkError&&<p role="alert">Could not load linked tasks.</p>}
         <ManagementWork key={selected} state={state} actions={taskActions} workspace={selected} taskIds={[...ids]} onChild={id=>updateDraft({parent:id})}/>
@@ -434,7 +462,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
     </section>}
     {visited.filter(id=>spaces?.some(space=>space.id===id)).map(id=>
       <div key={id} hidden={id!==selected||(tab!=='Chat'&&tab!=='Files')}>
-        <ConnectedDiscussion db={db} email={email} kind="space" target={id}
+        <ConnectedDiscussion db={db} email={email} kind="space" target={id} activityChanged={activityChanged}
           messageId={id===selected?messageId:undefined} fileName={id===selected?fileName:undefined}
           convert={id===selected?source=>{updateDraft({message:source.id,text:text.trim()?text:source.body});setTab('Work')}:undefined} section={tab==='Files'?'Files':'Chat'}/>
       </div>)}
@@ -474,8 +502,8 @@ export function ConnectedTaskHistory({db,task}:{db:SupabaseClient;task:string}){
   </li>)}</ol>:<p>No recorded task history.</p>
 }
 
-export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnread}:{
-  db:SupabaseClient;email:string;taskLabels:Map<string,string>;openTask:(id:string,message?:string)=>void;
+export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnread,readingRevision}:{
+  db:SupabaseClient;email:string;taskLabels:Map<string,string>;readingRevision:number;openTask:(id:string,message?:string)=>void;
   openMessage:(space:string,message:string)=>void;onUnread:(count:number)=>void
 }){
   const [items,setItems]=useState<Notification[]>([])
@@ -511,7 +539,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
         .sort((a,b)=>b.created_at.localeCompare(a.created_at)))
     })
     return ()=>{active=false}
-  },[db,email,revision,refreshRevision])
+  },[db,email,revision,refreshRevision,readingRevision])
   useEffect(()=>{
     onUnread(items.filter(item=>!item.read_at).length)
   },[items,taskLabels,onUnread])

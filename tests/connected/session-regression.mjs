@@ -260,6 +260,18 @@ try{
     await pageB.getByRole('button',{name:'Refresh inbox'}).click()
     await pageB.getByRole('button',{name:/^Task mention · /}).click()
     await pageB.getByRole('complementary',{name:'Task details'}).getByText('Meeting action '+token+' '+token,{exact:true}).waitFor()
+    const inboxDiscussion=pageB.getByRole('complementary',{name:'Task details'})
+    const unreadTasks=result(await member.client.rpc('unread_task_discussions'),'read discussion unread state')
+    assert.ok(unreadTasks.some(row=>row.task_id===canonical))
+    await Promise.all([
+      pageB.waitForResponse(response=>response.url().endsWith('/rpc/mark_task_discussion_read')&&response.ok()),
+      inboxDiscussion.getByRole('button',{name:'Mark conversation as read',exact:true}).click()
+    ])
+    const read=result(await member.client.from('centurian_task_mentions').select('read_at').eq('message_id',mentions[0].message_id).single(),'read acknowledgement')
+    assert.ok(read.read_at)
+    const remaining=result(await member.client.rpc('unread_task_discussions'),'confirm task cursor')
+    assert.ok(!remaining.some(row=>row.task_id===canonical))
+
   })
   await test('requests and discussion files retain task identity and enforce recipient and storage boundaries',async()=>{
     const {id:canonical,owner:allocated,status:originalStatus}=result(await owner.client.from('tasks').select('id,owner,status')

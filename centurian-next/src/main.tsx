@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { ManagementWork } from './ManagementWork'
 import { Desk } from './Desk'
 import { Inbox, TaskDrawer, WorkspaceView } from './Collaboration'
-import { arrange, editTask, findTasks, id, inScope, departments, people, matches, reparent, workspaces, type State, type Task } from './model'
+import { arrange, editTask, findTasks, id, inScope, departments, people, matches, reparent, workspaces, workspacesFor, type State, type Task } from './model'
 import { load, save } from './storage'
 import './style.css'
 
@@ -31,6 +31,7 @@ function App() {
   const [meeting,setMeeting]=useState(false)
   const [taskSection,setTaskSection]=useState<'Details'|'Discussion'>('Discussion')
   const [workspace,setWorkspace]=useState(workspaces[0].id)
+  const [workspaceSection,setWorkspaceSection]=useState<'Work'|'Chat'|'Files'>()
   const [drawer,setDrawer]=useState('')
   const [mobile,setMobile]=useState(matchMedia('(max-width: 680px)').matches)
   const [alert,setAlert]=useState('')
@@ -91,35 +92,56 @@ function App() {
   const selectTask=(task:string,section:'Details'|'Discussion')=>{setTaskSection(section);setDrawer(task)}
   const meetingActions={update,createWorkspace,open:(id:string)=>selectTask(id,'Details'),discuss:(id:string)=>selectTask(id,'Discussion'),
     nest:(task:string,parent?:string)=>{const result=reparent(state,task,parent);commit(result.state,result.message)}}
+  const phrase=state.filters.search.trim().toLowerCase()
+  const found=(text:string)=>phrase.length>1&&text.toLowerCase().includes(phrase)
+  function openWorkspace(id:string,section:'Work'|'Chat'|'Files'){
+    setWorkspace(id);setWorkspaceSection(section);setView('Workspaces');setDrawer('')
+    setState({...state,filters:{...state.filters,search:''}})
+  }
+  const searchResults=[
+    ...findTasks(state,state.filters.search).map(task=>({id:task.id,label:task.text,open:()=>selectTask(task.id,'Details')})),
+    ...workspacesFor(directory).filter(item=>found(item.name+' '+item.detail)).map(item=>({
+      id:'space:'+item.id,label:'Workspace · '+item.name,open:()=>openWorkspace(item.id,'Work')})),
+    ...Object.entries(state.chats).flatMap(([space,messages])=>messages.filter(message=>found(message.text)).map(message=>({
+      id:'chat:'+message.id,label:'Message · '+message.text.slice(0,105),open:()=>openWorkspace(space,'Chat')}))),
+    ...Object.values(state.tasks).flatMap(task=>task.discussion.filter(message=>found(message.text)).map(message=>({
+      id:'thread:'+message.id,label:'Task discussion · '+message.text.slice(0,105),open:()=>selectTask(task.id,'Discussion')}))),
+    ...Object.entries(reviewFiles).flatMap(([key,files])=>files.filter(file=>found(file.name)).map((file,index)=>({
+      id:key+':file:'+index,label:'File · '+file.name,open:()=>key.startsWith('task:')?selectTask(key.slice(5),'Discussion'):openWorkspace(key,'Files')})))
+  ].slice(0,30)
   const selected=state.tasks[drawer]
   const unread=state.events.filter(event=>!event.read&&event.kind!=='edit').length
   return <ApplicationShell view={view} navigate={setView} identity="Me" search={state.filters.search}
     setSearch={value=>setState({...state,filters:{...state.filters,search:value}})}
-    searchResults={findTasks(state,state.filters.search).map(task=>({id:task.id,label:task.text,open:()=>setDrawer(task.id)}))} unread={unread}
+    searchResults={searchResults} unread={unread}
     modeLabel={reviewOnly?'Business review · Synthetic data · This browser only':undefined}
     status={storageOk?(alert||'Synthetic preview'):'Browser storage is unavailable. Changes will reset on reload.'}
     controls={undo.length>0&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>
+    <div className={'application-body'+(selected&&(view!=='My Work'||meeting)?' panel-open':'')}>
+    <div className="application-content">
       <div hidden={view!=='My Work'} className="desk-view">
         <div className="meeting-switch"><button type="button" aria-pressed={meeting} onClick={()=>setMeeting(value=>!value)}>
           {meeting?'Back to notebooks':'Open team meeting'}</button></div>
         <div className="team-meeting" hidden={!meeting}><ManagementWork state={state} actions={meetingActions}/></div>
         <div className="desk-view" hidden={meeting}><Desk state={state} mobile={mobile} setState={setState} commit={commit} capture={capture} message={setAlert}
-          actions={{update,createWorkspace,open:setDrawer,nest:(task,parent)=>{const result=reparent(state,task,parent);commit(result.state,result.message)},
+          actions={{update,createWorkspace,open:id=>selectTask(id,'Discussion'),nest:(task,parent)=>{const result=reparent(state,task,parent);commit(result.state,result.message)},
             arrange:(task,source,target,mode)=>{const result=arrange(state,task,source,target,mode);commit(result.state,result.message)},
             remove:(task,pad)=>commit({...state,pads:state.pads.map(item=>item.id===pad?
               {...item,references:item.references.filter(key=>key!==task)}:item)},'Reference removed. Action retained.'),
             fold:(task,pad)=>{const key=pad+':'+task;setState({...state,folded:state.folded.includes(key)?
               state.folded.filter(item=>item!==key):[...state.folded,key]})}}}/>
       </div></div>
-      {view==='Workspaces'&&<WorkspaceView state={state} workspace={workspace} setWorkspace={setWorkspace} open={setDrawer} commit={commit} drafts={drafts.current}
+      <div className="workspace-view" hidden={view!=='Workspaces'}><WorkspaceView state={state} workspace={workspace} initialTab={workspaceSection} setWorkspace={id=>{setWorkspaceSection(undefined);setWorkspace(id)}} open={setDrawer} commit={commit} drafts={drafts.current}
         actions={meetingActions} onCapture={(text,parent)=>capture({id:'workspace:'+workspace,mode:'automatic',workspace,
           filter:state.filters} as State['pads'][number],text.split(/\r?\n/),parent)}
         reviewFiles={reviewOnly?reviewFiles[workspace]||[]:undefined}
-        onReviewFiles={items=>setReviewFiles(current=>({...current,[workspace]:items}))}/>}
-      {view==='Inbox'&&<Inbox state={state} open={setDrawer} commit={commit}/>}
-    {selected&&<TaskDrawer key={selected.id+taskSection} task={selected} initialSection={taskSection} state={state} open={setDrawer} commit={commit}
+        onReviewFiles={items=>setReviewFiles(current=>({...current,[workspace]:items}))}/></div>
+      <div className="inbox-view" hidden={view!=='Inbox'}><Inbox state={state} open={setDrawer} commit={commit}/></div>
+    </div>
+    {selected&&<TaskDrawer key={selected.id+taskSection} task={selected} initialSection={taskSection} rail={view!=='My Work'||meeting} state={state} open={setDrawer} commit={commit}
       close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current} reviewFiles={reviewOnly?reviewFiles['task:'+selected.id]||[]:undefined}
       onReviewFiles={items=>setReviewFiles(current=>({...current,['task:'+selected.id]:items}))}/>}
+    </div>
   </ApplicationShell>
 }
 const root=createRoot(document.getElementById('root')!)
