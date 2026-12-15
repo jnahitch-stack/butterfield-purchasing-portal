@@ -85,6 +85,9 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
   useEffect(()=>{if(initialTab)setTab(initialTab)},[initialTab,workspace])
   const [reference, setReference] = useState('')
   const [child,setChild]=useState('')
+  const [newWorkspace,setNewWorkspace]=useState('')
+  const [creatingWorkspace,setCreatingWorkspace]=useState(false)
+  const [createError,setCreateError]=useState('')
   const [,setRevision] = useState(0)
   const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
   const chat = state.chats[workspace] || []
@@ -93,6 +96,21 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
   return <section className="simple-view">
     <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('');setChild('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
+    {actions.createWorkspace&&<details className="workspace-create">
+      <summary>Create workspace</summary>
+      <form className="discussion-form" onSubmit={async event=>{
+        event.preventDefault()
+        if(!newWorkspace.trim()||creatingWorkspace)return
+        setCreatingWorkspace(true);setCreateError('')
+        try{setWorkspace(await actions.createWorkspace!(newWorkspace.trim()));setTab('Work');setChild('');setNewWorkspace('')}
+        catch(reason){setCreateError(reason instanceof Error?reason.message:'Could not create the workspace.')}
+        finally{setCreatingWorkspace(false)}
+      }}>
+        <label>Workspace name<input value={newWorkspace} maxLength={200} onChange={event=>setNewWorkspace(event.target.value)}/></label>
+        <button type="submit" disabled={creatingWorkspace||!newWorkspace.trim()}>Create</button>
+      </form>
+      {createError&&<p role="alert">{createError}</p>}
+    </details>}
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
     <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
     {tab==='Work'?<>

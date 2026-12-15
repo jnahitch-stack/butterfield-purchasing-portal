@@ -177,7 +177,7 @@ export function TaskRows({ state, pad, tree, actions, dragging,register }: {
           <ChipPicker label={'Workspace for '+task.text} placeholder="Find a workspace"
             value={task.workspace} options={[{value:'',name:'Standalone'},...workspacesFor(state.directory).map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
             trigger={task.workspace?workspaceName(task.workspace,state.directory):<><Plus size={12} aria-hidden="true"/>Workspace</>}
-            create={!task.workspace&&!task.parent&&actions.createWorkspace?async label=>{const workspace=await actions.createWorkspace!(label);actions.update(task,{workspace},'Linked workspace')}:undefined}
+            create={(!task.workspace||task.workspace.startsWith('legacy:'))&&!task.parent&&actions.createWorkspace?async label=>{const workspace=await actions.createWorkspace!(label);actions.update(task,{workspace},'Linked workspace')}:undefined}
             change={workspace=>actions.update(task,{workspace},'Changed workspace')}/>
           <DateChip task={task} overdue={overdue} update={actions.update}/>
           <Popover label={'Priority for '+task.text} className={'chip priority-chip '+appearance} trigger={<>
