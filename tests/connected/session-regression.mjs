@@ -87,7 +87,7 @@ async function pageFor(role,{clock=false}={}){
 }
 try{
   const pageA=await pageFor(owner,{clock:true})
-  const pageB=await pageFor(member)
+  const pageB=await pageFor(member,{clock:true})
   assert.notEqual(pageA.context(),pageB.context())
   const details=pageB.getByRole('button',{name:'Open details for '+taskName})
   const path=space+'/'+owner.id+'/fixture.png'
@@ -104,6 +104,7 @@ try{
     assert.ok((await nonmember.client.storage.from('centurian-project-files').download(path)).error)
   })
   await test('second session discovers the newly created canonical task without manual refresh',async()=>{
+    await pageB.clock.fastForward(31_000)
     await details.waitFor({timeout:36000})
   })
   await test('revocation denies task and file access and clears drawer, draft and preview',async()=>{
@@ -125,6 +126,7 @@ try{
     assert.equal(removed.length,1)
     assert.deepEqual(result(await member.client.from('tasks').select('id').eq('id',task),'query revoked task'),[])
     assert.ok((await member.client.storage.from('centurian-project-files').download(path)).error)
+    await pageB.clock.fastForward(31_000)
     await pageB.getByRole('region',{name:'Attachment preview'}).waitFor({state:'hidden',timeout:36000})
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work'}).click()
     await details.waitFor({state:'hidden',timeout:36000})
@@ -134,6 +136,7 @@ try{
     result(await operator.from('centurian_space_members').insert({space_id:space,email:member.email}),'administrator restores workspace access')
     const visible=result(await member.client.from('tasks').select('id').eq('id',task),'read restored task')
     assert.deepEqual(visible,[{id:task}])
+    await pageB.clock.fastForward(31_000)
     await details.waitFor({timeout:36000})
     await details.click()
     assert.equal(await pageB.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'')
@@ -269,7 +272,7 @@ try{
     const token='@'+member.email.split('@')[0]
     await message.fill('Meeting action '+token+' '+token)
     await panel.getByRole('button',{name:'Send message',exact:true}).click()
-    await panel.getByText('Meeting action '+token+' '+token,{exact:true}).waitFor()
+    await panel.locator('ol.messages li').getByText('Meeting action '+token+' '+token,{exact:true}).waitFor()
     const transfer=await pageA.evaluateHandle(()=>{
       const files=new DataTransfer()
       files.items.add(new File(['Dummy meeting notes'],'meeting-notes.txt',{type:'text/plain'}))
@@ -286,9 +289,14 @@ try{
     await discussion.getByRole('button',{name:'Remove meeting-notes.txt',exact:true}).waitFor()
     const dept='@dept:'+Buffer.from('general').toString('hex')
     await message.fill('Department check '+dept+' '+token)
-    await panel.getByRole('button',{name:'Send message',exact:true}).click()
-    await panel.getByText('Department check '+dept+' '+token,{exact:true}).waitFor()
+    await Promise.all([
+      pageA.waitForResponse(response=>response.url().endsWith('/rpc/send_task_attachments')&&response.ok()),
+      panel.getByRole('button',{name:'Send message',exact:true}).click()
+    ])
+    const posted=panel.locator('ol.messages li').filter({hasText:'Department check '+dept+' '+token})
+    await posted.getByRole('button',{name:'meeting-notes.txt',exact:true}).waitFor()
     const published=result(await member.client.from('centurian_task_files').select('file_name,message_id').eq('task_id',canonical),'find connected drop attachment')
+    assert.equal(published.length,1)
     assert.equal(published[0].file_name,'meeting-notes.txt')
     assert.ok(published[0].message_id)
     const search=pageA.getByRole('searchbox',{name:'Search',exact:true})
@@ -318,6 +326,21 @@ try{
     assert.ok(read.read_at)
     const remaining=result(await member.client.rpc('unread_task_discussions'),'confirm task cursor')
     assert.ok(!remaining.some(row=>row.task_id===canonical))
+    await pageA.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work',exact:true}).click()
+    await pageA.getByRole('region',{name:'Team meeting actions'}).getByRole('button',{name:'Discuss '+text,exact:true}).click()
+    const original=panel.getByRole('listitem').filter({hasText:'Meeting action '+token+' '+token})
+    await original.getByRole('button',{name:'Reply',exact:true}).click()
+    await panel.getByRole('textbox',{name:'Message',exact:true}).fill('Follow-up from the notebook meeting')
+    await panel.getByRole('button',{name:'Send message',exact:true}).click()
+    await panel.locator('ol.messages li').getByText('Follow-up from the notebook meeting',{exact:true}).waitFor()
+    const thread=result(await member.client.from('centurian_messages').select('id,task_id,space_id,reply_to,body')
+      .eq('task_id',canonical),'verify canonical reply from second surface')
+    const first=thread.find(row=>row.body==='Meeting action '+token+' '+token)
+    const follow=thread.filter(row=>row.body==='Follow-up from the notebook meeting')
+    assert.equal(follow.length,1)
+    assert.equal(follow[0].reply_to,first.id)
+    assert.equal(follow[0].space_id,null)
+
 
   })
   await test('requests and discussion files retain task identity and enforce recipient and storage boundaries',async()=>{
