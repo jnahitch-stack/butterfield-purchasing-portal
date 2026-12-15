@@ -28,6 +28,8 @@ cd "$scratch"
 export SUPABASE_TELEMETRY_DISABLED=1
 "$cli" init > "$scratch/init.log" 2>&1
 sed -i 's/^project_id = .*/project_id = "cn05-regression"/' supabase/config.toml
+# Keep the disposable Auth session valid while Chromium advances only its timer by 25 hours.
+sed -i 's/^jwt_expiry = .*/jwt_expiry = 172800/' supabase/config.toml
 started=1
 if ! timeout 480 "$cli" start -x realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1; then
   log 'BLOCKED: local Supabase failed to start'
