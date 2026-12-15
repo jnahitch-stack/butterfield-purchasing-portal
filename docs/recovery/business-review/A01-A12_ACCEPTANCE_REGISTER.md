@@ -1,5 +1,8 @@
 # 15 December engineering acceptance and independent review
 
+For the second 15 December walkthrough and the controlled-beta decision, see the [corrective traceability and exact-source evidence](second-walkthrough-175c687/BETA-READINESS.md). The earlier evaluation below describes its own immutable candidate.
+
+
 This record is for the technical PM. Independent acceptance and hosted business testing are separate gates. PR #24 remains draft. No merge, production deployment, live database changes or new infrastructure were undertaken.
 
 | Requirement | Engineering verification | Evidence and scope |
