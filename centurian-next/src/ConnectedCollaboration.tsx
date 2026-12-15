@@ -463,7 +463,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName
       <div className="register-tools"><button type="button" aria-expanded={railOpen} onClick={()=>setRailOpen(open=>!open)}>
         {railOpen?'Collapse collaboration':'Show collaboration'}</button></div>
       <header className="workspace-heading"><h2>{formal?.name||space.name}</h2></header><WorkspaceTabs tab={tab} onChange={value=>{setTab(value);if(value==='Chat'||value==='Files')setRailOpen(true)}} unread={unread}/>
-      {tab==='Work'&&<>
+      {tab!=='Programme'&&tab!=='Details'&&<>
         {linkError&&<p role="alert">Could not load linked tasks.</p>}
         <ManagementWork key={selected} state={state} actions={taskActions} workspace={selected} taskIds={[...ids]} saveAction={async (line,master)=>{
           const result=await capture({id:'workspace:'+selected,mode:'automatic',filter:{...emptyFilter(),workspace:selected}} as Pad,
