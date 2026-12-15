@@ -180,7 +180,9 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
 
-  return <section aria-label={kind==='space'?'Workspace chat':'Task discussion'}>
+  return <section aria-label={kind==='space'?'Workspace chat':'Task discussion'} onDrop={drop} onDragOver={event=>{
+    if(event.dataTransfer.types.includes('Files'))event.preventDefault()
+  }}>
     <h3>{kind==='space'?'Workspace chat':'Task discussion'}</h3>
     <button type="button" disabled={pending} onClick={()=>void refresh()}>Refresh discussion</button>
     {error&&<p role="alert">{error}</p>}
@@ -196,9 +198,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
       {kind==='space'&&<button type="button" disabled={locked} onClick={()=>setReply(message)}>Reply</button>}
       {convert&&<button type="button" onClick={()=>convert(message)}>Create task from message</button>}
     </li>)}</ol>
-    <form className="discussion-form" onSubmit={send} onDrop={drop} onDragOver={event=>{
-      if(event.dataTransfer.types.includes('Files'))event.preventDefault()
-    }}>
+    <form className="discussion-form" onSubmit={send}>
       <div hidden={section==='Files'}>{reply&&<p>Replying to {reply.author} <button type="button" disabled={locked} onClick={()=>setReply(undefined)}>Cancel reply</button></p>}
       <label>Message<textarea aria-label="Message" value={draft} disabled={locked} onChange={event=>setDraft(event.target.value)}/></label>
       <button type="submit" value="send" disabled={locked||(!draft.trim()&&!(kind==='space'&&picked.length))}>Send message</button></div>

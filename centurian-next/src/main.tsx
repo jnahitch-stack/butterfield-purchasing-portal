@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Desk } from './Desk'
 import { Inbox, TaskDrawer, WorkspaceView } from './Collaboration'
-import { arrange, editTask, id, inScope, matches, reparent, workspaces, type State, type Task } from './model'
+import { arrange, editTask, findTasks, id, inScope, matches, reparent, workspaces, type State, type Task } from './model'
 import { load, save } from './storage'
 import './style.css'
 
@@ -74,7 +74,8 @@ function App() {
   const selected=state.tasks[drawer]
   const unread=state.events.filter(event=>!event.read&&event.kind!=='edit').length
   return <ApplicationShell view={view} navigate={setView} identity="Me" search={state.filters.search}
-    setSearch={value=>{setView('My Work');setState({...state,filters:{...state.filters,search:value}})}} unread={unread}
+    setSearch={value=>setState({...state,filters:{...state.filters,search:value}})}
+    searchResults={findTasks(state,state.filters.search).map(task=>({id:task.id,label:task.text,open:()=>setDrawer(task.id)}))} unread={unread}
     modeLabel={reviewOnly?'Business review · Synthetic data · This browser only':undefined}
     status={storageOk?(alert||'Synthetic preview'):'Browser storage is unavailable. Changes will reset on reload.'}
     controls={undo&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>

@@ -31,6 +31,17 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
   const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
   const [reference, setReference] = useState('')
   const [fileNotice,setFileNotice]=useState('')
+  function addReviewFiles(selected:File[]){
+    if(!reviewFiles||!onReviewFiles)return
+    const next=[...reviewFiles]
+    let skipped=false
+    for(const file of selected){
+      if(file.size>5*1024*1024||next.length>=10){skipped=true;continue}
+      next.push(file)
+    }
+    onReviewFiles(next)
+    setFileNotice(skipped?'Up to 10 files per workspace, with a 5 MB limit per file.':'')
+  }
   function downloadReviewFile(file:File){
     const url=URL.createObjectURL(file)
     const link=document.createElement('a')
@@ -52,20 +63,14 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
       <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
       <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
     </li>)}</ul>:tab==='Files'?<div className="file-list">
-      {reviewFiles&&onReviewFiles&&<section aria-label="Review files" className="discussion-form">
+      {reviewFiles&&onReviewFiles&&<section aria-label="Review files" className="discussion-form"
+        onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault()}}
+        onDrop={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();addReviewFiles(Array.from(event.dataTransfer.files))}}}>
         <h2>Try adding a file</h2>
-        <p>Use dummy files for this exercise. Files stay in this tab and are cleared when you reload.</p>
+        <p>Drop dummy files here or choose them below. Files stay in this tab and clear on reload.</p>
         <label>Add review files <input type="file" multiple onChange={event=>{
-          const selected=Array.from(event.currentTarget.files||[])
-          const next=[...reviewFiles]
-          let skipped=false
-          for(const file of selected){
-            if(file.size>5*1024*1024||next.length>=10){skipped=true;continue}
-            next.push(file)
-          }
+          addReviewFiles(Array.from(event.currentTarget.files||[]))
           event.currentTarget.value=''
-          onReviewFiles(next)
-          setFileNotice(skipped?'Up to 10 files per workspace, with a 5 MB limit per file.':'')
         }}/></label>
         {fileNotice&&<p role="status">{fileNotice}</p>}
         <ul>{reviewFiles.map((file,index)=><li key={index}>

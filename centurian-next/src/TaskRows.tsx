@@ -1,8 +1,8 @@
-import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { CalendarDays, ChevronDown, ChevronRight, Flame, GripVertical, MessageCircle, Plus } from 'lucide-react'
 import { Avatar, ChipPicker, Popover } from './Design'
 import { departmentStyle, priorities } from './design'
-import { people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
+import { departments, people, personName, workspacesFor, progress, status, today, workspaces, workspaceName, type Destination, type Directory, type Pad, type Person, type State, type Task } from './model'
 
 export type RowActions = {
   update: (task: Task, values: Partial<Task>, event: string) => void
@@ -70,29 +70,50 @@ function RowMenu({ state, task, pad, previous, next, actions }: {
 }) {
   const [target, setTarget] = useState('')
   const [position, setPosition] = useState<CSSProperties>()
-  return <details className="task-menu" onToggle={event=>{
+  const menu=useRef<HTMLDetailsElement>(null)
+  function choose(action:()=>void){
+    if(menu.current)menu.current.open=false
+    action()
+  }
+  useEffect(()=>{
+    function outside(event:globalThis.PointerEvent){
+      if(menu.current?.open&&event.target instanceof Node&&!menu.current.contains(event.target))menu.current.open=false
+    }
+    function escape(event:globalThis.KeyboardEvent){
+      if(event.key!=='Escape'||!menu.current?.open)return
+      menu.current.open=false
+      menu.current.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',escape)
+    return ()=>{
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('keydown',escape)
+    }
+  },[])
+  return <details ref={menu} className="task-menu" onToggle={event=>{
     const anchor=event.currentTarget.firstElementChild
     if(event.currentTarget.open&&anchor instanceof HTMLElement)setPosition(popupPosition(anchor,290))
   }}>
     <summary aria-label={'Action options for ' + task.text}>···</summary>
     <div className="menu-body" style={position}>
-      <button type="button" onClick={() => actions.child(task.id)}>Add child</button>
-      {previous && <button type="button" onClick={() => actions.nest(task.id, previous)}>Indent under previous</button>}
-      {task.parent && <button type="button" onClick={() => actions.nest(task.id, state.tasks[task.parent!]?.parent)}>Outdent</button>}
+      <button type="button" onClick={() => choose(() => actions.child(task.id))}>Add child</button>
+      {previous && <button type="button" onClick={() => choose(() => actions.nest(task.id, previous))}>Indent under previous</button>}
+      {task.parent && <button type="button" onClick={() => choose(() => actions.nest(task.id, state.tasks[task.parent!]?.parent))}>Outdent</button>}
       {pad.mode === 'manual' && previous && <button type="button"
-        onClick={() => actions.arrange(task.id, pad.id, { pad: pad.id, before: previous }, 'move')}>Move up</button>}
+        onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: pad.id, before: previous }, 'move'))}>Move up</button>}
       {pad.mode === 'manual' && next && <button type="button"
-        onClick={() => actions.arrange(task.id, pad.id, { pad: pad.id, after: next }, 'move')}>Move down</button>}
-      {pad.references.includes(task.id) && <button type="button" onClick={() => actions.remove(task.id, pad.id)}>Remove reference</button>}
+        onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: pad.id, after: next }, 'move'))}>Move down</button>}
+      {pad.references.includes(task.id) && <button type="button" onClick={() => choose(() => actions.remove(task.id, pad.id))}>Remove reference</button>}
       <label>Other notepad<select value={target} onChange={event => setTarget(event.target.value)}>
         <option value="">Choose</option>{state.pads.filter(item => item.id !== pad.id && item.mode === 'manual')
           .map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>
       <div className="button-pair">
         <button type="button" disabled={!target || !pad.references.includes(task.id)}
-          onClick={() => actions.arrange(task.id, pad.id, { pad: target }, 'move')}>Move</button>
+          onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: target }, 'move'))}>Move</button>
         <button type="button" disabled={!target}
-          onClick={() => actions.arrange(task.id, pad.id, { pad: target }, 'link')}>Link</button>
+          onClick={() => choose(() => actions.arrange(task.id, pad.id, { pad: target }, 'link'))}>Link</button>
       </div>
     </div>
   </details>
@@ -142,7 +163,10 @@ export function TaskRows({ state, pad, tree, actions, dragging }: {
         </div>
         {context ? <div className="task-meta">Master task context</div> : <div className="task-meta">
           <Owner task={task} update={actions.update} directory={state.directory}/>
-          <span className="chip department-chip" aria-label={'Department: '+task.department}><i/>{task.department}</span>
+          <ChipPicker label={'Department for '+task.text} placeholder="Find a department" value={task.department}
+            options={(state.directory?.departments||departments).map(name=>({value:name,name}))}
+            trigger={<span className="department-chip"><i/>{task.department}</span>}
+            change={department=>{if(department!==task.department)actions.update(task,{department},'Changed department')}}/>
           <ChipPicker label={'Workspace for '+task.text} placeholder="Find a workspace"
             value={task.workspace} options={[{value:'',name:'Standalone'},...workspacesFor(state.directory).map(item=>({value:item.id,name:item.name,detail:item.detail}))]}
             trigger={task.workspace?workspaceName(task.workspace,state.directory):<><Plus size={12} aria-hidden="true"/>Workspace</>}

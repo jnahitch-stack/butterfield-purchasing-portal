@@ -3,7 +3,7 @@ import type { PadColour, Priority } from './design'
 export type Person = string
 export type Scope = 'My Work' | 'Team' | 'My Requests' | 'Unallocated'
 export type Status = 'Open' | 'Complete'
-export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string }
+export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string; priority?: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
 export type Message = { id: string; author: string; text: string; task?: string }
 export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
@@ -17,7 +17,7 @@ export const people: Person[] = ['Me', 'Alex Morgan', 'Sam Taylor', 'Unallocated
 export const scopes: Scope[] = ['My Work', 'Team', 'My Requests', 'Unallocated']
 export const workspaces = [{ id: 'harbour', name: 'Harbour Retail', detail: 'Leeds · HR-014' }, { id: 'ridge', name: 'Ridge Offices', detail: 'Bristol · RO-021' }]
 export const departments = ['General', 'Estimating', 'Projects', 'Procurement']
-export const emptyFilter = (): Filter => ({ person: '', workspace: '', department: '', status: '', deadline: '', search: '' })
+export const emptyFilter = (): Filter => ({ person: '', workspace: '', department: '', status: '', deadline: '', search: '', priority: '' })
 export const id = () => globalThis.crypto.randomUUID()
 export const workspaceName = (workspace: string, directory?:Directory) => workspacesFor(directory).find(item => item.id === workspace)?.name || 'Standalone'
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
@@ -57,11 +57,17 @@ export function matches(state: State, task: Task, filter: Filter) {
   return (!filter.person || task.owner === filter.person)
     && (!filter.workspace || (filter.workspace === 'standalone' ? !task.workspace : task.workspace === filter.workspace))
     && (!filter.department || task.department === filter.department)
+    && (!filter.priority || (task.priority||'Normal')===filter.priority)
     && (!filter.status || status(state.tasks, task) === filter.status)
     && (!filter.deadline || (filter.deadline === 'undated' ? !task.due :
       !!task.due && (filter.deadline === 'overdue' ? task.due < today() && status(state.tasks, task) === 'Open' : task.due >= today())))
     && (!filter.search || [task.text, workspaceName(task.workspace,state.directory), personName(task.owner,state.directory), task.department]
       .join(' ').toLowerCase().includes(filter.search.trim().toLowerCase()))
+}
+
+export function findTasks(state: State, search: string) {
+  if(!search.trim())return []
+  return Object.values(state.tasks).filter(task=>matches(state,task,{...emptyFilter(),search})).slice(0,8)
 }
 
 export function inScope(task: Task, scope: Scope) {

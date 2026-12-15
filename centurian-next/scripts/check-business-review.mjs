@@ -46,6 +46,15 @@ try {
   await page.getByLabel('Add review files').setInputFiles({
     name:'review-dummy.txt',mimeType:'text/plain',buffer:Buffer.from('Dummy review attachment')
   })
+  const tray=page.getByRole('region',{name:'Review files'})
+  const dropped=await page.evaluateHandle(()=>{
+    const transfer=new DataTransfer()
+    transfer.items.add(new File(['Dummy drop'],'dropped-review.txt',{type:'text/plain'}))
+    return transfer
+  })
+  await tray.dispatchEvent('drop',{dataTransfer:dropped})
+  await tray.getByRole('button',{name:'Download dropped-review.txt',exact:true}).waitFor()
+  await dropped.dispose()
   const download=page.waitForEvent('download')
   await page.getByRole('button',{name:'Download review-dummy.txt'}).click()
   assert.equal((await download).suggestedFilename(),'review-dummy.txt')

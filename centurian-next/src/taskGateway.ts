@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Priority } from './design'
 import type { RegisterTask } from './stagingService'
 
-type TaskEdit = { description?:string; status?:'To do'|'Complete'; due?:string|null; priority?:Priority;
+type TaskEdit = { description?:string; status?:'To do'|'Complete'; due?:string|null; priority?:Priority; department?:string;
   owner?:string|null; personnel_id?:string|null }
 
 export async function updateRegisteredTask(db:SupabaseClient,task:RegisterTask,changes:TaskEdit) {

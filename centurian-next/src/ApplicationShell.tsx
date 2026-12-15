@@ -36,9 +36,9 @@ export function useNavigation(){
   return {route,navigate}
 }
 
-export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,modeLabel,children}:{
+export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,modeLabel,searchResults,children}:{
   view:View;navigate:(view:View)=>void;identity:string;search:string;setSearch:(value:string)=>void;
-  unread:number;status:ReactNode;controls?:ReactNode;modeLabel?:string;children:ReactNode
+  unread:number;status:ReactNode;controls?:ReactNode;modeLabel?:string;searchResults?:{id:string;label:string;open:()=>void}[];children:ReactNode
 }){
   return <>
     <header className="topbar">
@@ -57,6 +57,12 @@ export function ApplicationShell({view,navigate,identity,search,setSearch,unread
     </header>
     <main>
       <div className="feedback">{modeLabel&&<strong className="chip">{modeLabel}</strong>}<span role="status" aria-live="polite">{status}</span>{controls}</div>
+      {view!=='My Work'&&search.trim()&&searchResults&&<section className="simple-view global-results" aria-label="Task search results">
+        <h2>Matching tasks</h2>
+        {searchResults.length?<ul>{searchResults.map(item=><li key={item.id}>
+          <button type="button" onClick={item.open}>{item.label}</button>
+        </li>)}</ul>:<p>No matching tasks in your register.</p>}
+      </section>}
       {children}
     </main>
   </>

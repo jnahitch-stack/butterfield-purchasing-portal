@@ -72,11 +72,10 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
       <form onSubmit={event => {
         event.preventDefault()
         const label = name.current?.value.trim()
-        if (!label) return
-        create(label)
+        create(label||'Untitled notebook')
         if (name.current) name.current.value = ''
       }}>
-        <input ref={name} aria-label="New notepad name" placeholder="Name a notepad…" maxLength={60} required/>
+        <input ref={name} aria-label="New notepad name" placeholder="Name a notepad…" maxLength={60}/>
         <button type="submit" className="primary"><Plus size={16} aria-hidden="true"/>New notepad</button>
       </form>
       <div className="desk-actions">
@@ -91,7 +90,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     </details>
     <div className="desk-scroll" aria-label="Notebook desk">
       <div className={'desk'+(state.focus?' focused':'')} ref={desk}>
-        {!state.pads.length && <p className="empty-desk">Name a notepad above to start writing.</p>}
+        {!state.pads.length && <p className="empty-desk">Create a notepad to start writing.</p>}
         {state.pads.map((pad, index) => {
           if (state.focus && state.focus !== pad.id) return null
           const initial = layoutFor(pad, index, mobile, width)
@@ -135,8 +134,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
               <details className="pad-settings">
                 <summary aria-label={'Notepad options for '+pad.name}><MoreHorizontal size={17} aria-hidden="true"/></summary>
                 <div>
-                  <label>Membership<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
-                    <option value="manual">Manual</option><option value="automatic">Automatic filters</option></select></label>
+                  <label>How tasks appear<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
+                    <option value="manual">Choose tasks and order</option><option value="automatic">Automatic filters</option></select></label>
                   {pad.mode==='automatic'&&<Filters directory={state.directory} value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
                   <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
                     pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>

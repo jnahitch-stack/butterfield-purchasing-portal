@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedTaskHistory, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
 import { Desk } from './Desk'
-import { arrange, emptyFilter, id, type Pad, type State, type Task } from './model'
+import { arrange, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, captureSpaceTask, updateRegisteredTask } from './taskGateway'
 import type { Register } from './stagingService'
 
@@ -99,6 +99,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
           ...(values.done!==undefined?{status:values.done?'Complete':'To do'}:{}),
           ...(values.due!==undefined?{due:values.due||null}:{}),
           ...(values.priority!==undefined?{priority:values.priority}:{}),
+          ...(values.department!==undefined?{department:values.department}:{}),
           ...(owner!==undefined?{owner:personnel?null:owner,personnel_id:personnel}:{})
         })
       }
@@ -143,7 +144,8 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     }finally{write.current=false}
   }
   return <ApplicationShell view={route.view} navigate={view} identity={register.email} search={filters.search}
-    setSearch={search=>{setFilters(current=>({...current,search}));view('My Work')}} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
+    setSearch={search=>setFilters(current=>({...current,search}))}
+    searchResults={findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>openTask(task.id)}))} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
     controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button>
       {referenceUndo?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>

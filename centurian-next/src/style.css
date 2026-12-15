@@ -127,7 +127,7 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .drag-ghost,.insertion{position:fixed;pointer-events:none;z-index:120}
 .drag-ghost{padding:.35rem .6rem;border-radius:var(--radius-control);background:var(--accent-hover);color:#fff;box-shadow:var(--shadow-float);max-width:260px}
 .insertion{background:#a6194670;border:1px solid var(--accent)}
-.simple-view{flex:1;overflow:auto;max-width:940px;width:100%;margin:0 auto;padding:var(--space-5)}
+.simple-view{flex:1;overflow:auto;max-width:1280px;width:100%;margin-inline:0 auto;padding:var(--space-5)}
 .simple-view h1{margin:.45rem 0 .1rem;font-size:28px;letter-spacing:-.04em}
 .simple-view h2,.drawer h3{font-size:16px}
 .simple-view small,.drawer small{color:var(--muted);font-weight:500}
@@ -196,3 +196,7 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .connected-main>h1,.connected-main>.button-pair,.connected-main>[role=alert]{margin:var(--space-1) var(--space-4)}
 .connected-main>h1{font-size:18px}
 .connected-main .desk-scroll{flex:1;min-height:12rem}
+
+.messages[hidden]{display:none}
+.global-results{flex:0 0 auto;max-height:15rem;border-bottom:1px solid var(--line)}
+.global-results ul{display:flex;flex-wrap:wrap;gap:var(--space-2);list-style:none;padding:0}
