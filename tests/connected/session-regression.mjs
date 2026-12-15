@@ -72,10 +72,11 @@ const server=createServer(async (request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 const url='http://127.0.0.1:'+server.address().port+'/?mode=staging'
 const browser=await chromium.launch({args:['--no-sandbox']})
-async function pageFor(role){
+async function pageFor(role,{clock=false}={}){
   const context=await browser.newContext()
   const page=await context.newPage()
   page.setDefaultTimeout(10000)
+  if(clock)await page.clock.install()
   await page.goto(url)
   await page.getByLabel('Email',{exact:true}).fill(role.email)
   try{await page.getByLabel('Password',{exact:true}).fill(role.password)}
@@ -85,7 +86,7 @@ async function pageFor(role){
   return page
 }
 try{
-  const pageA=await pageFor(owner)
+  const pageA=await pageFor(owner,{clock:true})
   const pageB=await pageFor(member)
   assert.notEqual(pageA.context(),pageB.context())
   const details=pageB.getByRole('button',{name:'Open details for '+taskName})
@@ -176,7 +177,6 @@ try{
     const completed=result(await owner.client.from('tasks').select('status,completed_at').eq('id',taskId).single(),'read stored completion timestamp')
     assert.equal(completed.status,'Complete')
     assert.ok(Number.isFinite(Date.parse(completed.completed_at)))
-    await pageA.clock.install({time:new Date(completed.completed_at)})
     // Advance only the browser's clock. Auth, DB and audit traffic remain real.
     await pageA.clock.fastForward(25*3600000)
     await pad.getByRole('checkbox',{name:'Reopen '+text,exact:true}).waitFor({state:'hidden'})
