@@ -112,7 +112,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
       </form>
       {createError&&<p role="alert">{createError}</p>}
     </details>}
-    <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
+    <header className="workspace-heading"><h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p></header>
     <WorkspaceTabs tab={tab} onChange={value=>{setTab(value);if(value!=='Work')setRail(true)}} items={['Work','Chat','Files']}/>
     <button type="button" aria-expanded={rail} onClick={()=>setRail(open=>!open)}>{rail?'Collapse collaboration':'Show collaboration'}</button>
     <div className="workspace-layout" data-rail={rail&&!taskOpen} style={{'--collaboration-width':width+'%'} as React.CSSProperties}>
@@ -125,9 +125,9 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
       {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
       {tasks.map(task=><SampleFile key={task.id} task={task}/>)}
     </div>:<>
-      <section className="workspace-threads" aria-label="Project task threads"><h3>Task discussions</h3>
+      <details className="workspace-threads" aria-label="Project task threads"><summary>Browse task threads</summary>
         <ul>{tasks.map(task=><li key={task.id}><button type="button" onClick={()=>actions.discuss?.(task.id)}>{task.text}</button></li>)}</ul>
-      </section>
+      </details>
       <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={[...chat,...tasks.flatMap(task=>task.discussion.map(message=>({...message,task:task.id})))]
         .sort((a,b)=>(a.at||'').localeCompare(b.at||''))} open={open}/>
       <form className="discussion-form" onSubmit={event=>{

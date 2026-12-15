@@ -51,7 +51,7 @@ function DateChip({task,overdue,update}:{task:Task;overdue:boolean;update:RowAct
       </div>}</Popover>
 }
 
-function TaskText({ task, update }: { task: Task; update: RowActions['update'] }) {
+function TaskText({ task, update,completed }: { task: Task; update: RowActions['update'];completed:boolean }) {
   const [draft, setDraft] = useState<string>()
   function commit() {
     const text = draft?.trim()
@@ -63,7 +63,7 @@ function TaskText({ task, update }: { task: Task; update: RowActions['update'] }
       if (event.key === 'Enter') commit()
       if (event.key === 'Escape') setDraft(undefined)
     }}/>
-  return <button className={'task-text ' + (task.done ? 'done' : '')} type="button" onClick={() => setDraft(task.text)}
+  return <button className={'task-text ' + (completed ? 'done' : '')} type="button" onClick={() => setDraft(task.text)}
     aria-label={'Edit ' + task.text}>{task.text}</button>
 }
 
@@ -163,7 +163,7 @@ export function TaskRows({ state, pad, tree, actions, dragging,register,editor }
           {!context && !totals.total && <input className="check" type="checkbox" checked={task.done}
             aria-label={(task.done ? 'Reopen ' : 'Complete ') + task.text}
             onChange={event => actions.update(task, { done: event.target.checked }, event.target.checked ? 'Completed action' : 'Reopened action')}/>}
-          {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update}/>}
+          {context ? <span className="context-name">{task.text}</span> : <TaskText task={task} update={actions.update} completed={completed}/>}
           {!!totals.total && <span className="counter" aria-label={totals.complete + ' of ' + totals.total + ' subtasks complete'}>{totals.complete}/{totals.total}</span>}
           {folded&&remaining.length>0&&<span className={'chip'+(urgent||late?' overdue':'')}>
             {remaining.length} open{urgent?' · '+urgent+' urgent':''}{late?' · '+late+' overdue':''}

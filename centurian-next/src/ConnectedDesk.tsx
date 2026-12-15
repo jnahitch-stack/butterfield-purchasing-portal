@@ -286,7 +286,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         {historyTask===task.id&&task.id===route.task&&<ConnectedTaskHistory db={db} task={task.id}/>}
       </details>
       {panel==='details'&&task.id===route.task&&<Accountability db={db} email={register.email} task={task.id}/>}
-      <div hidden={panel==='details'}><ConnectedDiscussion section={panel==='files'?'Files':'Chat'} key={task.id} db={db} email={register.email} kind="task" target={task.id} activityChanged={activityChanged} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
+      <div hidden={panel==='details'}><ConnectedDiscussion section={panel==='files'?'Files':'Chat'} key={task.id} db={db} email={register.email} kind="task" target={task.id} visible={task.id===route.task} activityChanged={activityChanged} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
     </aside>)}
     </div>
   </ApplicationShell>

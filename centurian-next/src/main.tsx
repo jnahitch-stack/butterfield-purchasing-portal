@@ -129,7 +129,7 @@ function App() {
             fold:(task,pad)=>{const key=pad+':'+task;setState({...state,folded:state.folded.includes(key)?
               state.folded.filter(item=>item!==key):[...state.folded,key]})}}}/>
       </div>
-      <div className="workspace-view" hidden={view!=='Workspaces'}><WorkspaceView taskOpen={Boolean(selected)} state={state} workspace={workspace} initialTab={workspaceSection} setWorkspace={id=>{setWorkspaceSection(undefined);setWorkspace(id)}} open={setDrawer} commit={commit} drafts={drafts.current}
+      <div className="workspace-view" hidden={view!=='Workspaces'}><WorkspaceView taskOpen={Boolean(selected)} state={state} workspace={workspace} initialTab={workspaceSection} setWorkspace={id=>{setWorkspaceSection(undefined);setWorkspace(id)}} open={id=>selectTask(id,'Discussion')} commit={commit} drafts={drafts.current}
         actions={meetingActions} onCapture={(text,parent)=>capture({id:'workspace:'+workspace,mode:'automatic',workspace,
           filter:state.filters} as State['pads'][number],text.split(/\r?\n/),parent)}
         reviewFiles={reviewOnly?reviewFiles[workspace]||[]:undefined}

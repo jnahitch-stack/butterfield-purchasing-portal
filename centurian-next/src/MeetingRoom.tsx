@@ -18,9 +18,14 @@ export function MeetingRoom({state,actions,storageKey,capture,db}:{state:State;a
   const [shared,setShared]=useState<Meeting[]>([])
   const [busy,setBusy]=useState(false)
   const [revision,setRevision]=useState(0)
+  const availableWorkspaces=workspacesFor(state.directory).filter(item=>!item.id.startsWith('legacy:'))
   const workspace=draft.workspace
+  const authorized=!workspace||availableWorkspaces.some(item=>item.id===workspace)
   useEffect(()=>{
-    if(!db||!workspace)return
+    if(!authorized){setDraft(blank());setShared([]);setTask('');setSaved('Workspace access is no longer available.')}
+  },[authorized])
+  useEffect(()=>{
+    if(!db||!workspace||!authorized)return
     let active=true
     void db.from('centurian_workspace_meetings').select('id,workspace,date,title,agenda,discussion,aob,centurian_workspace_meeting_actions(task_id)')
       .eq('workspace',workspace).order('date',{ascending:false}).limit(100).then(({data,error})=>{
@@ -29,7 +34,7 @@ export function MeetingRoom({state,actions,storageKey,capture,db}:{state:State;a
       setShared((data||[]).map(({centurian_workspace_meeting_actions:links,...row})=>({...row,tasks:links.map(link=>link.task_id)})))
     })
     return ()=>{active=false}
-  },[db,workspace,revision])
+  },[db,workspace,revision,authorized])
   async function save(){
     if(busy)return
     if(!db||!workspace){
@@ -54,7 +59,7 @@ export function MeetingRoom({state,actions,storageKey,capture,db}:{state:State;a
       <div>
         <div className="meeting-context">
           <label>Meeting workspace<select value={draft.workspace} onChange={event=>{setDraft(blank(event.target.value));setSaved('');setShared([]);setTask('')}}>
-            <option value="">People across projects</option>{workspacesFor(state.directory).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+            <option value="">People across projects</option>{availableWorkspaces.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>
           <label>Meeting date<input type="date" value={draft.date} onChange={event=>change({date:event.target.value})}/></label>
         </div>
