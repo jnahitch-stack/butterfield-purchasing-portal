@@ -12,7 +12,7 @@ const navigation = [
 function readLocation(){
   const params=new URLSearchParams(location.search)
   return {view:navigation.find(item=>item.route===params.get('view'))?.name||'My Work',
-    task:params.get('task')||'',space:params.get('space')||'',message:params.get('message')||''}
+    task:params.get('task')||'',space:params.get('space')||'',message:params.get('message')||'',file:params.get('file')||''}
 }
 
 export function useNavigation(){
@@ -22,10 +22,10 @@ export function useNavigation(){
     window.addEventListener('popstate',restore)
     return ()=>window.removeEventListener('popstate',restore)
   },[])
-  function navigate(view:View,options:{task?:string;space?:string;message?:string}={}){
+  function navigate(view:View,options:{task?:string;space?:string;message?:string;file?:string}={}){
     const url=new URL(location.href)
     url.searchParams.set('view',navigation.find(item=>item.name===view)!.route)
-    for(const key of ['task','space','message'] as const){
+    for(const key of ['task','space','message','file'] as const){
       const value=options[key]
       if(value)url.searchParams.set(key,value)
       else url.searchParams.delete(key)
@@ -57,8 +57,8 @@ export function ApplicationShell({view,navigate,identity,search,setSearch,unread
     </header>
     <main>
       <div className="feedback">{modeLabel&&<strong className="chip">{modeLabel}</strong>}<span role="status" aria-live="polite">{status}</span>{controls}</div>
-      {view!=='My Work'&&search.trim()&&searchResults&&<section className="simple-view global-results" aria-label="Task search results">
-        <h2>Matching tasks</h2>
+      {search.trim()&&searchResults&&(view!=='My Work'||searchResults.length>0)&&<section className="simple-view global-results" aria-label="Task search results">
+        <h2>Search results</h2>
         {searchResults.length?<ul>{searchResults.map(item=><li key={item.id}>
           <button type="button" onClick={item.open}>{item.label}</button>
         </li>)}</ul>:<p>No matching tasks in your register.</p>}

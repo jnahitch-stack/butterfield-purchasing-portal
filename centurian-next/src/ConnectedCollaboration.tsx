@@ -24,8 +24,8 @@ function useRefreshRevision(enabled:boolean){
 const workspaceTabs=['Work','Chat','Files','Programme','Details'] as const
 type WorkspaceTab=typeof workspaceTabs[number]
 
-export function ConnectedDiscussion({db,kind,target,email,messageId,section='Chat',convert}:{
-  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void
+export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,section='Chat',convert}:{
+  db:SupabaseClient;kind:'space'|'task';target:string;email:string;messageId?:string;fileName?:string;section?:'Chat'|'Files';convert?:(message:Message)=>void
 }){
   const [mentionOptions,setMentionOptions]=useState<{token:string;label:string;kind:string}[]>([])
   const [cursor,setCursor]=useState(0)
@@ -74,9 +74,14 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
       const listing=await db.storage.from(bucket).list(target,{limit:100,sortBy:{column:'created_at',order:'desc'}})
       if(generation.current!==request)return
       if(listing.error){setFiles([]);setError('Could not load task attachments.')}
-      else setFiles(listing.data.filter(row=>row.id).map(row=>({
-        id:row.id,file_name:row.name.replace(/^[0-9a-f-]{36}_/i,''),object_path:target+'/'+row.name
-      })))
+      else {
+        const metadata=await db.from('centurian_task_files').select('object_path,file_name,message_id')
+          .eq('task_id',target).order('created_at',{ascending:false}).limit(100)
+        if(generation.current!==request)return
+        setFiles([...listing.data.filter(row=>row.id).map(row=>({
+          id:row.id,file_name:row.name.replace(/^[0-9a-f-]{36}_/i,''),object_path:target+'/'+row.name
+        })),...(metadata.data||[]).map(row=>({...row,id:row.object_path}))])
+      }
     }
   }
 
@@ -141,17 +146,19 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
       if(selected.length){
         if(!attachmentBatch.current.length){
           let folder=target
-          if(kind==='space'){
-            const {data,error}=await db.auth.getUser()
-            if(error||!data.user)throw new Error('Sign in again to upload files.')
-            folder+='/'+data.user.id
-          }
+          const {data,error}=await db.auth.getUser()
+          if(error||!data.user)throw new Error('Sign in again to upload files.')
+          folder+=(kind==='space'?'/':'/cn-upload/')+data.user.id
           attachmentBatch.current=prepareAttachments(selected,folder,kind==='space'?'-':'_')
         }
         await uploadAttachments(db,bucket,attachmentBatch.current)
       }
       if(kind==='space'){
         const result=await db.rpc('centurian_send_to_space',{p_space:target,p_submission:id,p_body:body,
+          p_files:attachmentBatch.current.map(entry=>entry.metadata),p_reply:parent||null})
+        if(result.error||result.data!==(direct?null:id))throw result.error||new Error()
+      }else if(selected.length){
+        const result=await db.rpc('send_task_attachments',{p_task:target,p_submission:id,p_body:body,
           p_files:attachmentBatch.current.map(entry=>entry.metadata),p_reply:parent||null})
         if(result.error||result.data!==(direct?null:id))throw result.error||new Error()
       }else if(!direct){
@@ -199,6 +206,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
     <h3>{kind==='space'?'Workspace chat':'Task discussion'}</h3>
     <button type="button" disabled={pending} onClick={()=>void refresh()}>Refresh discussion</button>
     {error&&<p role="alert">{error}</p>}
+    {fileName&&files.some(file=>file.file_name===fileName)&&<p role="status">Matching file: {fileName}</p>}
     {missingMessage&&<p role="status">This message is unavailable or you do not have access.</p>}
     {section==='Chat'&&<button type="button" onClick={()=>void markConversationRead()} disabled={!messages?.length}>Mark conversation as read</button>}
     {section==='Chat'&&messages?.length===0&&<p>No messages yet.</p>}
@@ -233,9 +241,10 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,section='Cha
         }}/></label>
         {picked.length>0&&<ul>{picked.map((file,index)=><li key={index}>{file.name} <button type="button"
           aria-label={'Remove '+file.name} disabled={locked} onClick={()=>setPicked(picked.filter((_,i)=>i!==index))}>Remove</button></li>)}</ul>}
+        {picked.length>0&&!locked&&<button type="button" onClick={()=>{setPicked([]);setError('')}}>Cancel selected files</button>}
         {retryAttachment?<button type="submit" disabled={pending}>Retry upload</button>:
           <button type="submit" value="files" disabled={pending||!picked.length}>Upload files</button>}
-        <ul>{files.map(file=><li key={file.id}><button type="button" onClick={()=>void download(file,true)}>{file.file_name}</button>
+        <ul>{files.map(file=><li key={file.id} data-selected={file.file_name===fileName}><button type="button" onClick={()=>void download(file,true)}>{file.file_name}</button>
           <button type="button" onClick={()=>void download(file)}>Download {file.file_name}</button></li>)}</ul>
       </section>
     </form>
@@ -255,8 +264,8 @@ export function WorkspaceTabs({tab,onChange,items=workspaceTabs}:{
   </div>
 }
 
-export function ConnectedWorkspaces({db,email,selected,choose,messageId,state,taskActions,capture,reload}:{
-  db:SupabaseClient;email:string;selected:string;choose:(id:string)=>void;messageId:string;
+export function ConnectedWorkspaces({db,email,selected,choose,messageId,fileName,state,taskActions,capture,reload}:{
+  db:SupabaseClient;email:string;selected:string;choose:(id:string)=>void;messageId?:string;fileName?:string;
   state:State;taskActions:ManagementActions;
   capture:(pad:Pad,lines:string[],parent?:string,spaceTask?:{space:string;message?:string})=>Promise<{remainder:string}>;reload:()=>Promise<void>
 }){
@@ -288,7 +297,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,state,ta
   const [busy,setBusy]=useState(false)
   const refreshRevision=useRefreshRevision(true)
   const [linkRevision,setLinkRevision]=useState(0)
-  useEffect(()=>{if(messageId)setTab('Chat')},[messageId])
+  useEffect(()=>{if(fileName)setTab('Files');else if(messageId)setTab('Chat')},[messageId,fileName])
   useEffect(()=>{
     let active=true
     void db.from('centurian_spaces').select('id,name').order('name').then(result=>{
@@ -426,7 +435,7 @@ export function ConnectedWorkspaces({db,email,selected,choose,messageId,state,ta
     {visited.filter(id=>spaces?.some(space=>space.id===id)).map(id=>
       <div key={id} hidden={id!==selected||(tab!=='Chat'&&tab!=='Files')}>
         <ConnectedDiscussion db={db} email={email} kind="space" target={id}
-          messageId={id===selected?messageId:undefined}
+          messageId={id===selected?messageId:undefined} fileName={id===selected?fileName:undefined}
           convert={id===selected?source=>{updateDraft({message:source.id,text:text.trim()?text:source.body});setTab('Work')}:undefined} section={tab==='Files'?'Files':'Chat'}/>
       </div>)}
   </section>

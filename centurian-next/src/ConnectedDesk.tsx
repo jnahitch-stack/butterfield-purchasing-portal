@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedTaskHistory, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
+import { Accountability } from './Accountability'
+import { useConnectedSearch } from './connectedSearch'
 import { Desk } from './Desk'
 import { ManagementWork } from './ManagementWork'
 import { arrange, defaultCompletion, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
@@ -54,11 +56,13 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   }
   const [scope,setScope]=useState<State['scope']>('My Work')
   const [filters,setFilters]=useState(emptyFilter)
+  const matches=useConnectedSearch(db,filters.search)
   const [focus,setFocus]=useState<string>()
   const [folded,setFolded]=useState<string[]>([])
   const {route,navigate}=useNavigation()
   const [visitedTasks,setVisitedTasks]=useState<string[]>([])
   const [unread,setUnread]=useState(0)
+  const [requestsUnread,setRequestsUnread]=useState(0)
   const [meeting,setMeeting]=useState(false)
   const [panel,setPanel]=useState<'details'|'discussion'>('discussion')
   function showTask(task:string,section:'details'|'discussion'){
@@ -198,18 +202,26 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     discuss:(id:string)=>showTask(id,'discussion'),createWorkspace:canCreate?createWorkspace:undefined}
   return <ApplicationShell view={route.view} navigate={view} identity={register.email} search={filters.search}
     setSearch={search=>setFilters(current=>({...current,search}))}
-    searchResults={findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>openTask(task.id)}))} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
+    searchResults={[
+      ...findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>showTask(task.id,'details')})),
+      ...matches.map(match=>({id:match.key,label:match.label,open:()=>{
+        if(match.task)setPanel('discussion')
+        navigate(match.space?'Workspaces':route.view,{space:match.space||route.space,task:match.task,message:match.message,file:match.file})
+        setFilters(current=>({...current,search:''}))
+      }}))
+    ]} unread={unread+requestsUnread} status={status?<span role="alert">{status}</span>:'Connected'}
     controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button>
       {referenceUndo.at(-1)?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
     <div className={'application-body'+(canonical&&(route.view!=='My Work'||meeting)?' panel-open':'')}>
     <div className="application-content">
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
-      <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.message}
+      <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.task?undefined:route.message} fileName={route.task?undefined:route.file}
         choose={id=>navigate('Workspaces',{space:id})} state={state} taskActions={taskActions} capture={capture} reload={reload}/>
     </div>
     <div className="inbox-view" hidden={route.view!=='Inbox'}>
       <ConnectedInbox db={db} email={register.email} taskLabels={new Map(register.tasks.map(row=>[row.id,row.description]))}
         openTask={(task,message)=>{setPanel('discussion');navigate(route.view,{task,space:route.space,message})}} openMessage={openMessage} onUnread={setUnread}/>
+      <div className="simple-view"><Accountability db={db} email={register.email} openTask={id=>showTask(id,'details')} onUnread={setRequestsUnread}/></div>
     </div>
     <div hidden={route.view!=='My Work'} className="desk-view">
     <div className="meeting-switch"><button type="button" aria-pressed={meeting} onClick={()=>setMeeting(value=>!value)}>
@@ -246,7 +258,8 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         <summary>Task history</summary>
         {historyTask===task.id&&task.id===route.task&&<ConnectedTaskHistory db={db} task={task.id}/>}
       </details>
-      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} messageId={route.view==='Inbox'?route.message:undefined}/></div>
+      {panel==='details'&&task.id===route.task&&<Accountability db={db} email={register.email} task={task.id}/>}
+      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
     </aside>)}
     </div>
   </ApplicationShell>

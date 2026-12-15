@@ -229,7 +229,7 @@ try {
    await quotes.getByRole('button',{name:'Edit Confirm supplier pricing'}).waitFor()
    await page.getByLabel('Scope',{exact:true}).selectOption('Team')
    await page.getByRole('button',{name:'Workspaces',exact:true}).click()
-   await page.getByRole('button',{name:'Confirm supplier pricing',exact:true}).waitFor()
+   await page.getByRole('button',{name:'Edit Confirm supplier pricing',exact:true}).waitFor()
    await page.getByRole('button',{name:'My Work',exact:true}).click()
   })
   await t.test('automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox',async()=>{
@@ -511,14 +511,17 @@ try {
       return route.fulfill({headers,status:503,json:{message:'Upload response lost'}})
     }
     if(pathname.startsWith('/storage/v1/object/task-evidence/')){
-      assert.match(pathname,/\/child\/[0-9a-f-]+_proof.txt$/)
+      assert.match(pathname,new RegExp('/child/cn-upload/'+user.id+'/[0-9a-f-]+_proof.txt$'))
       assert.equal(request.method(),'POST')
-      taskUploads.push(pathname.split('/').at(-1))
+      taskUploads.push(pathname.split('/task-evidence/')[1])
       return route.fulfill({headers,json:{Key:pathname}})
     }
     if(pathname==='/storage/v1/object/list/task-evidence'){
-      return route.fulfill({headers,json:request.postDataJSON().prefix==='child'?taskUploads.map(name=>({id:name,name})):[]})
+      return route.fulfill({headers,json:[]})
     }
+    if(pathname==='/rest/v1/centurian_task_files')return route.fulfill({headers,json:taskUploads.map(object_path=>({object_path,file_name:'proof.txt',message_id:null}))})
+    if(pathname==='/rest/v1/rpc/send_task_attachments')return route.fulfill({headers,json:null})
+    if(pathname==='/rest/v1/centurian_task_mentions'||pathname==='/rest/v1/centurian_accountability')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
       const message=request.postDataJSON()
       assert.equal(message.p_space,'space-one')
@@ -664,7 +667,7 @@ try {
   assert.equal(await workspacePicker.inputValue(),'space-one')
   assert.equal(await workspaces.getByLabel('Action',{exact:true}).inputValue(),'Legacy workspace draft')
   await workspaces.getByRole('button',{name:'Add action'}).click()
-  await workspaces.getByRole('button',{name:'Legacy workspace draft'}).waitFor()
+  await workspaces.getByRole('button',{name:'Edit Legacy workspace draft',exact:true}).waitFor()
   assert.equal(spaceTasks.length,1)
   await primary.getByRole('button',{name:'My Work',exact:true}).click()
   await notebook.getByRole('button',{name:'Open details for Original child'}).click()

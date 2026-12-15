@@ -1,5 +1,6 @@
 import { Bell, Download, FileText, Send, X } from 'lucide-react'
 import { WorkspaceTabs } from './ConnectedCollaboration'
+import { ManagementWork,type ManagementActions } from './ManagementWork'
 import { Avatar } from './Design'
 import { useEffect, useRef, useState } from 'react'
 import { departments, id, people, status, workspacesFor, workspaceName, type Event, type Message, type State, type Task } from './model'
@@ -62,28 +63,43 @@ function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>vo
       </section>
 }
 
-export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles}: Props & {
-  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles,actions,onCapture}: Props & {
+  actions:ManagementActions;onCapture:(text:string,parent?:string)=>void;workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
   const [reference, setReference] = useState('')
+  const [child,setChild]=useState('')
   const [,setRevision] = useState(0)
   const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
   const chat = state.chats[workspace] || []
   const workspaces=workspacesFor(state.directory)
   const descriptor = workspaces.find(item => item.id === workspace)
   return <section className="simple-view">
-    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
+    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('');setChild('')}}>
       {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
     <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
     <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
-    {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
-      <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
-      <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
-    </li>)}</ul>:tab==='Files'?<div className="file-list">
+    {tab==='Work'?<>
+      <ManagementWork state={state} workspace={workspace} actions={actions} onChild={setChild}/>
+      <form className="discussion-form" onSubmit={event=>{
+        event.preventDefault()
+        const text=drafts.get('action:'+workspace)?.trim()
+        if(!text)return
+        onCapture(text,child||undefined)
+        drafts.delete('action:'+workspace);setChild('');setRevision(value=>value+1)
+      }}>
+        <label>{child?'Child of '+state.tasks[child]?.text:'Action'}<textarea aria-label="Action" value={drafts.get('action:'+workspace)||''}
+          onChange={event=>{drafts.set('action:'+workspace,event.target.value);setRevision(value=>value+1)}}/></label>
+        {child&&<button type="button" onClick={()=>setChild('')}>Clear master</button>}
+        <button type="submit">Add action</button>
+      </form>
+    </>:tab==='Files'?<div className="file-list">
       {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
       {tasks.map(task=><SampleFile key={task.id} task={task}/>)}
     </div>:<>
+      <section className="workspace-threads" aria-label="Project task threads"><h3>Task discussions</h3>
+        <ul>{tasks.map(task=><li key={task.id}><button type="button" onClick={()=>actions.discuss?.(task.id)}>{task.text}</button></li>)}</ul>
+      </section>
       <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={chat} open={open}/>
       <form className="discussion-form" onSubmit={event=>{
         event.preventDefault()
@@ -120,10 +136,10 @@ export function Inbox({ state,open,commit }:Props) {
   </section>
 }
 
-export function TaskDrawer({ task, state, open, commit, close, workspace, drafts, reviewFiles, onReviewFiles }: Props & {
- task:Task; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>;reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+export function TaskDrawer({ task, state, open, commit, close, workspace, drafts, reviewFiles, onReviewFiles, initialSection }: Props & {
+ task:Task; initialSection?:'Details'|'Discussion'; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>;reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
-  const [tab,setTab]=useState('Discussion')
+  const [tab,setTab]=useState<string>(initialSection||'Discussion')
   const [eventKind,setEventKind]=useState<Event['kind']>('follow-up')
   const [recipient,setRecipient]=useState<Task['owner']>(task.owner==='Unallocated'?'Alex Morgan':task.owner)
   const [reason,setReason]=useState('')

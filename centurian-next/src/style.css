@@ -229,3 +229,8 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
  .inbox-view .inbox li{grid-template-columns:minmax(0,1fr) auto}
  .inbox-view .inbox li time{grid-column:1}
 }
+.mention-options{display:flex;flex-wrap:wrap;gap:.4rem;padding:.45rem;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--accent-soft)}
+.workspace-threads{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-panel);padding:.5rem .8rem}
+.workspace-threads ul{display:flex;gap:.4rem;flex-wrap:wrap;padding:0;list-style:none}
+[data-selected=true]{background:var(--accent-soft)}
+.global-results{flex:0 1 auto;max-height:33vh}

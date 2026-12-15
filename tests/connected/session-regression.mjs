@@ -227,6 +227,7 @@ try{
     sql(`insert into public.centurian_space_members(space_id,email) values ('${workspace}','${member.email}') on conflict do nothing;`)
     const text='Daily plan master'
     const {id:canonical}=result(await owner.client.from('tasks').select('id').eq('description',text).single(),'find meeting action')
+    await pageA.getByRole('button',{name:'Refresh tasks',exact:true}).click()
     await pageA.getByRole('button',{name:'Open team meeting',exact:true}).click()
     const meeting=pageA.getByRole('region',{name:'Team meeting actions'})
     await meeting.getByRole('checkbox',{name:'Me',exact:true}).check()
@@ -259,6 +260,38 @@ try{
     await pageB.getByRole('button',{name:'Refresh inbox'}).click()
     await pageB.getByRole('button',{name:/^Task mention · /}).click()
     await pageB.getByRole('complementary',{name:'Task details'}).getByText('Meeting action '+token+' '+token,{exact:true}).waitFor()
+  })
+  await test('requests and discussion files retain task identity and enforce recipient and storage boundaries',async()=>{
+    const {id:canonical,owner:allocated,status:originalStatus}=result(await owner.client.from('tasks').select('id,owner,status')
+      .eq('description','Daily plan master').single(),'read existing task')
+    const request=randomUUID()
+    const payload={p_id:request,p_task:canonical,p_recipient:member.email,p_kind:'Review',p_reason:'Check the proposed programme'}
+    assert.ok((await owner.client.rpc('request_task_accountability',{...payload,p_recipient:nonmember.email})).error)
+    assert.equal(result(await owner.client.rpc('request_task_accountability',payload),'request independent review'),request)
+    assert.equal(result(await owner.client.rpc('request_task_accountability',payload),'retry request'),request)
+    const action={p_id:request,p_task:canonical,p_resolve:true}
+    assert.ok((await nonmember.client.rpc('act_on_task_accountability',action)).error)
+    result(await member.client.rpc('act_on_task_accountability',{...action,p_resolve:false}),'acknowledge request')
+    result(await member.client.rpc('act_on_task_accountability',action),'resolve the request')
+    const record=result(await owner.client.from('centurian_accountability').select('acknowledged_at,resolved_at').eq('id',request).single(),'read resolved request')
+    assert.ok(record.acknowledged_at&&record.resolved_at)
+    const taskState=result(await owner.client.from('tasks').select('owner,status').eq('id',canonical).single(),'read unchanged task state')
+    assert.deepEqual(taskState,{owner:allocated,status:originalStatus})
+    const file=canonical+'/cn-upload/'+owner.id+'/'+randomUUID()+'_review.txt'
+    result(await owner.client.storage.from('task-evidence').upload(file,Buffer.from('review')),'upload pending task file')
+    assert.ok((await member.client.storage.from('task-evidence').download(file)).error)
+    const message=randomUUID()
+    const delivery={p_task:canonical,p_submission:message,p_body:'Review this attachment',p_files:[{object_path:file,file_name:'review.txt'}],p_reply:null}
+    assert.equal(result(await owner.client.rpc('send_task_attachments',delivery),'publish task file with its message'),message)
+    assert.equal(result(await owner.client.rpc('send_task_attachments',delivery),'retry task file'),message)
+    result(await member.client.storage.from('task-evidence').download(file),'authorized recipient retrieves published file')
+    assert.ok((await nonmember.client.storage.from('task-evidence').download(file)).error)
+    const files=result(await member.client.from('centurian_task_files').select('message_id').eq('object_path',file),'read linked file metadata')
+    assert.deepEqual(files,[{message_id:message}])
+    const cancelled=canonical+'/cn-upload/'+owner.id+'/'+randomUUID()+'_cancelled.txt'
+    result(await owner.client.storage.from('task-evidence').upload(cancelled,Buffer.from('cancel')),'upload pending cancellation fixture')
+    result(await owner.client.storage.from('task-evidence').remove([cancelled]),'remove unpublished task file')
+    assert.ok((await owner.client.storage.from('task-evidence').download(cancelled)).error)
   })
   await test('Inbox renders notifications beyond the first REST page',async()=>{
     sql(`insert into public.task_notifications(task_id,recipient) select '${task}','${member.email}' from generate_series(1,105);`)
