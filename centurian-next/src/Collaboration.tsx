@@ -20,13 +20,26 @@ function SampleFile({ task }: {task:Task}) {
   </div>
 }
 
-function Messages({ messages, open }: { messages: Message[]; open: Props['open'] }) {
+function Messages({ messages, open, files }: { messages: Message[]; files?:File[]; open: Props['open'] }) {
   return <ol className="messages">{messages.map(message =>
     <li key={message.id}><div className="message-author"><Avatar name={message.author}/><strong>{message.author}</strong></div><p>{message.text}</p>
+      {message.attachments?.map(name=>{
+        const file=files?.find(item=>item.name===name)
+        return file?<button key={name} type="button" onClick={()=>downloadReviewFile(file)}>Attachment: {name}</button>:<small key={name}>{name}</small>
+      })}
       {message.task && <button type="button" onClick={() => open(message.task!)}>Open referenced action</button>}</li>)}</ol>
 }
 
-function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>void}){
+function downloadReviewFile(file:File){
+  const url=URL.createObjectURL(file)
+  const link=document.createElement('a')
+  link.href=url
+  link.download=file.name
+  link.click()
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+
+function ReviewFileTray({files,onFiles,onUpload}:{files:File[];onFiles:(files:File[])=>void;onUpload?:(files:File[])=>void}){
   const [fileNotice,setFileNotice]=useState('')
   const [pending,setPending]=useState<File[]>([])
   function addReviewFiles(selected:File[]){
@@ -38,14 +51,6 @@ function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>vo
     }
     setPending(next)
     setFileNotice(skipped?'Up to 10 files per review area, with a 5 MB limit per file.':'')
-  }
-  function downloadReviewFile(file:File){
-    const url=URL.createObjectURL(file)
-    const link=document.createElement('a')
-    link.href=url
-    link.download=file.name
-    link.click()
-    window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <section aria-label="Review files" className="discussion-form"
         onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault()}}
@@ -62,7 +67,7 @@ function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>vo
             <button type="button" aria-label={'Remove pending '+file.name} onClick={()=>setPending(current=>current.filter((_,i)=>i!==index))}>Remove</button>
           </li>)}</ul>
           <div className="button-pair">
-            <button type="button" onClick={()=>{onFiles([...files,...pending]);setPending([])}}>Upload files</button>
+            <button type="button" onClick={()=>{onFiles([...files,...pending]);onUpload?.(pending);setPending([])}}>Upload files</button>
             <button type="button" onClick={()=>setPending([])}>Cancel selected files</button>
           </div>
         </>}
@@ -120,8 +125,8 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
         commit({...state,chats:{...state.chats,[workspace]:[...chat,{id:id(),author:'Me',text,task:reference||undefined}]}},'Workspace message saved in this browser.')
         setReference('')
       }}>
-        <textarea aria-label="Workspace message" value={drafts.get('workspace:'+workspace)||''}
-          onChange={event=>{drafts.set('workspace:'+workspace,event.target.value);setRevision(value=>value+1)}}/>
+        <ReviewMessageField label="Workspace message" text={drafts.get('workspace:'+workspace)||''}
+          change={text=>{drafts.set('workspace:'+workspace,text);setRevision(value=>value+1)}}/>
         <label>Reference an action <select aria-label="Reference an action" value={reference} onChange={event=>setReference(event.target.value)}>
           <option value="">No reference</option>{tasks.map(task=><option key={task.id} value={task.id}>{task.text}</option>)}</select></label>
         <button className="primary" type="submit"><Send size={15} aria-hidden="true"/>Send</button>
@@ -161,9 +166,9 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
     closeButton.current?.focus()
     return ()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})}
   },[])
-  const send=(message:string)=>{
-    const text=message.trim();if(!text)return
-    const next={...task,discussion:[...task.discussion,{id:id(),author:'Me',text}]}
+  const send=(message:string,attachments?:string[])=>{
+    const text=message.trim()||(attachments?.length?'Shared attachments':'');if(!text)return
+    const next={...task,discussion:[...task.discussion,{id:id(),author:'Me',text,attachments}]}
     drafts.delete(task.id)
     commit({...state,tasks:{...state.tasks,[task.id]:next}},'Task message saved in this browser.')
   }
@@ -175,13 +180,14 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
     {tab==='Discussion'&&<>
       <h3>Task discussion <small className="simulation">Simulated</small></h3>
       {task.workspace&&<button type="button" onClick={()=>workspace(task.workspace)}>Open workspace</button>}
-      <Messages messages={task.discussion} open={open}/>
+      <Messages messages={task.discussion} open={open} files={reviewFiles}/>
       <form className="discussion-form" onSubmit={event=>{event.preventDefault();send(drafts.get(task.id)||'')}}>
-        <textarea aria-label="Task discussion message" placeholder="Write a reply…" value={drafts.get(task.id)||''}
-          onChange={event=>{drafts.set(task.id,event.target.value);redraw(value=>value+1)}} required/>
+        <ReviewMessageField label="Task discussion message" text={drafts.get(task.id)||''}
+          change={text=>{drafts.set(task.id,text);redraw(value=>value+1)}} required/>
         <button type="submit" className="primary"><Send size={15} aria-hidden="true"/>Send reply</button>
       </form>
-      {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
+      {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}
+        onUpload={files=>send(drafts.get(task.id)||'',files.map(file=>file.name))}/>}
       <details className="accountability"><summary>Follow-up, escalation or review</summary>
         <form className="discussion-form" onSubmit={event=>{
           event.preventDefault()
@@ -215,4 +221,19 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
     {tab==='History'&&<><h3>History</h3><ol className="messages">{state.events.filter(event=>event.task===task.id).map(event=><li key={event.id} data-unread={!event.read}>
       <span>{event.text}</span><time dateTime={event.at}>{new Date(event.at).toLocaleString('en-GB')}</time></li>)}</ol></>}
   </aside>
+}
+
+function ReviewMessageField({label,text,change,required}:{label:string;text:string;change:(text:string)=>void;required?:boolean}){
+  const token=/(?:^|\s)@([^\s@]*)$/.exec(text)
+  const options=[...people.filter(name=>name!=='Me'&&name!=='Unallocated').map(name=>({name,department:false})),
+    ...departments.map(name=>({name,department:true}))]
+  return <>
+    <textarea aria-label={label} placeholder="Write a reply…" value={text} onChange={event=>change(event.target.value)} required={required}/>
+    {token&&<div className="mention-options" aria-label="Mention a person or department">
+      {options.filter(option=>option.name.toLowerCase().includes(token[1].toLowerCase())).map(option=>
+        <button key={option.name} type="button" onClick={()=>change(text.slice(0,text.length-token[1].length)+option.name+' ')}>
+          {option.name}{option.department?' · Department':''}
+        </button>)}
+    </div>}
+  </>
 }

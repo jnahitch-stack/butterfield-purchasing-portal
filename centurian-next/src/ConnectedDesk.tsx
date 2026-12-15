@@ -82,8 +82,8 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   const [unread,setUnread]=useState(0)
   const [requestsUnread,setRequestsUnread]=useState(0)
   const [meeting,setMeeting]=useState(false)
-  const [panel,setPanel]=useState<'details'|'discussion'>('discussion')
-  function showTask(task:string,section:'details'|'discussion'){
+  const [panel,setPanel]=useState<'details'|'discussion'|'files'>('discussion')
+  function showTask(task:string,section:'details'|'discussion'|'files'){
     setPanel(section)
     openTask(task)
   }
@@ -223,7 +223,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     searchResults={[
       ...findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>showTask(task.id,'details')})),
       ...matches.map(match=>({id:match.key,label:match.label,open:()=>{
-        if(match.task)setPanel('discussion')
+        if(match.task)setPanel(match.file?'files':'discussion')
         navigate(match.space?'Workspaces':route.view,{space:match.space||route.space,task:match.task,message:match.message,file:match.file})
         setFilters(current=>({...current,search:''}))
       }}))
@@ -264,20 +264,31 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     {route.task&&!canonical&&<p role="status">This task is unavailable or you do not have access.</p>}
     {register.tasks.filter(row=>row.id===route.task||visitedTasks.includes(row.id)).map(task=>
       <aside key={task.id} hidden={task.id!==route.task} className={'drawer'+(route.view!=='My Work'||meeting?' detail-rail':'')} aria-label="Task details">
-      <button type="button" onClick={()=>navigate(route.view,{space:route.space,message:route.message})}>Close task details</button>
+      <header><span className="eyebrow">{task.projectLabel}</span>
+        <button type="button" onClick={()=>navigate(route.view,{space:route.space,message:route.message})}>Close task details</button>
+      </header>
       <h2>{task.description}</h2><p>{task.projectLabel} · {task.ownerLabel}</p>
       <p>{task.status} · {task.priority}{task.due?' · '+task.due:''}</p>
       <div className="tabs" aria-label="Task panel sections">
         <button type="button" aria-pressed={panel==='details'} onClick={()=>setPanel('details')}>Details</button>
         <button type="button" aria-pressed={panel==='discussion'} onClick={()=>setPanel('discussion')}>Discussion</button>
+        <button type="button" aria-pressed={panel==='files'} onClick={()=>setPanel('files')}>Files</button>
       </div>
-      <p hidden={panel!=='details'}>Task ID: {task.id}</p>
+      {panel==='details'&&<>
+        <p>Task ID: {task.id}</p>
+        {task.parent_id&&tasks[task.parent_id]&&<p>Master <button type="button" onClick={()=>showTask(task.parent_id!,'details')}>{tasks[task.parent_id].text}</button></p>}
+        {Object.values(tasks).some(child=>child.parent===task.id)&&<section aria-label="Child actions"><h3>Child actions</h3>
+          <ul>{Object.values(tasks).filter(child=>child.parent===task.id).map(child=><li key={child.id}>
+            <button type="button" onClick={()=>showTask(child.id,'details')}>{child.text}</button>
+          </li>)}</ul>
+        </section>}
+      </>}
       <details onToggle={event=>{if(event.currentTarget.open)setHistoryTask(task.id)}}>
         <summary>Task history</summary>
         {historyTask===task.id&&task.id===route.task&&<ConnectedTaskHistory db={db} task={task.id}/>}
       </details>
       {panel==='details'&&task.id===route.task&&<Accountability db={db} email={register.email} task={task.id}/>}
-      <div hidden={panel!=='discussion'}><ConnectedDiscussion key={task.id} db={db} email={register.email} kind="task" target={task.id} activityChanged={activityChanged} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
+      <div hidden={panel==='details'}><ConnectedDiscussion section={panel==='files'?'Files':'Chat'} key={task.id} db={db} email={register.email} kind="task" target={task.id} activityChanged={activityChanged} messageId={task.id===route.task?route.message:undefined} fileName={task.id===route.task?route.file:undefined}/></div>
     </aside>)}
     </div>
   </ApplicationShell>
