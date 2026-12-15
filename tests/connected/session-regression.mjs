@@ -165,6 +165,27 @@ try{
     const original=result(await owner.client.from('tasks').select('project_id').eq('id',task),'read unchanged first task workspace')
     assert.deepEqual(original,[{project_id:space}])
   })
+  await test('completion visibility ages the real completion timestamp without losing history',async()=>{
+    const text='Fixture action inherits notebook workspace'
+    const pad=pageA.getByRole('region',{name:'Untitled notebook',exact:true})
+    const records=result(await owner.client.from('tasks').select('id').eq('description',text),'read fixture task for completion')
+    assert.equal(records.length,1)
+    const taskId=records[0].id
+    await pad.getByRole('checkbox',{name:'Complete '+text,exact:true}).click()
+    await pad.getByRole('checkbox',{name:'Reopen '+text,exact:true}).waitFor()
+    const completed=result(await owner.client.from('tasks').select('status,completed_at').eq('id',taskId).single(),'read stored completion timestamp')
+    assert.equal(completed.status,'Complete')
+    assert.ok(Number.isFinite(Date.parse(completed.completed_at)))
+    await pageA.clock.install({time:new Date(completed.completed_at)})
+    // Advance only the browser's clock. Auth, DB and audit traffic remain real.
+    await pageA.clock.fastForward(25*3600000)
+    await pad.getByRole('checkbox',{name:'Reopen '+text,exact:true}).waitFor({state:'hidden'})
+    await pageA.getByLabel('Show older completed tasks').check()
+    await pad.getByRole('checkbox',{name:'Reopen '+text,exact:true}).click()
+    await pad.getByRole('checkbox',{name:'Complete '+text,exact:true}).waitFor()
+    const history=result(await owner.client.from('task_history').select('event').eq('task_id',taskId),'read authorized task history')
+    assert.ok(history.filter(entry=>entry.event==='Updated').length>=2)
+  })
   await test('Inbox renders notifications beyond the first REST page',async()=>{
     sql(`insert into public.task_notifications(task_id,recipient) select '${task}','${member.email}' from generate_series(1,105);`)
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Inbox'}).click()
