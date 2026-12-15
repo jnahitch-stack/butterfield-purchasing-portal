@@ -152,18 +152,42 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
 
 export function Inbox({ state,open,commit }:Props) {
   const [unread,setUnread]=useState(false)
-  const items=state.events.filter(event=>event.kind!=='edit'&&(!unread||!event.read))
-  return <section className="simple-view"><h1>Inbox</h1>
-    <p><span className="simulation"><Bell size={13} aria-hidden="true"/>Simulated notifications</span></p>
-    <label className="check-label"><input type="checkbox" checked={unread} onChange={event=>setUnread(event.target.checked)}/>Unread only</label>
-    {!items.length&&<p>No notifications in this view.</p>}
-    <ol className="inbox">{items.map(event=><li key={event.id} data-unread={!event.read}>
-      <button type="button" onClick={()=>{
-        commit({...state,events:state.events.map(item=>item.id===event.id?{...item,read:true}:item)},'Notification opened.')
-        open(event.task)
-      }}>{event.read?'':'• '}{event.text} · {state.tasks[event.task]?.text}</button>
-      <time dateTime={event.at}>{new Date(event.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</time>
-    </li>)}</ol>
+  const [active,setActive]=useState('')
+  const [category,setCategory]=useState('')
+  const [snoozed,setSnoozed]=useState<string[]>([])
+  const items=state.events.filter(event=>event.kind!=='edit'&&(!unread||!event.read)&&!snoozed.includes(event.id)&&
+    (!category||category===event.kind||category==='review'&&['escalation','follow-up'].includes(event.kind)))
+  const selected=state.events.find(event=>event.id===active)
+  const requests=Object.values(state.tasks).filter(task=>task.requester==='Me'&&task.owner!=='Me')
+  function mark(event:Event){
+    commit({...state,events:state.events.map(item=>item.id===event.id?{...item,read:true}:item)},'Notification marked read.')
+  }
+  return <section className="simple-view" aria-label="Inbox">
+    <header className="section-heading"><Bell size={18} aria-hidden="true"/><div><h1>Inbox</h1>
+      <p><span className="simulation">Simulated notifications</span></p></div></header>
+    <div className="tabs inbox-categories">{[['','All notifications'],['mention','Messages & Mentions'],['assignment','New Allocations'],
+      ['requests','My Requests'],['review','For Review']].map(([value,label])=><button type="button" key={value}
+        aria-pressed={category===value} onClick={()=>{setCategory(value);setActive('')}}>{label}</button>)}</div>
+    {category==='requests'?<ul className="inbox">{requests.map(task=><li key={task.id}>
+      <button type="button" onClick={()=>open(task.id)}>{task.text}</button><span className="chip">{status(state.tasks,task)}</span>
+    </li>)}</ul>:<div className="inbox-layout">
+      <div>
+        <label className="check-label"><input type="checkbox" checked={unread} onChange={event=>setUnread(event.target.checked)}/>Unread only</label>
+        {!items.length&&<p>No notifications in this view.</p>}
+        <ol className="inbox">{items.map(event=><li key={event.id} data-unread={!event.read} data-selected={event.id===active}>
+          <button type="button" onClick={()=>setActive(event.id)}>{event.text} · {state.tasks[event.task]?.text}</button>
+          <time dateTime={event.at}>{new Date(event.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</time>
+        </li>)}</ol>
+      </div>
+      <section className="inbox-reader" aria-label="Reading pane">
+        {selected?<><span className="chip">{selected.kind}</span><h2>{state.tasks[selected.task]?.text||'Task unavailable'}</h2>
+          <p>{selected.text}</p><div className="button-pair">
+            <button className="primary" type="button" onClick={()=>open(selected.task)}>Open task</button>
+            {!selected.read&&<button type="button" onClick={()=>mark(selected)}>Mark read</button>}
+            <button type="button" onClick={()=>{setSnoozed(current=>[...current,selected.id]);setActive('')}}>Snooze for this review</button>
+          </div></>:<p>Select an item to read it here.</p>}
+      </section>
+    </div>}
   </section>
 }
 

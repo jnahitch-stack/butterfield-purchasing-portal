@@ -136,6 +136,27 @@ try {
   assert.equal((await state(page)).tasks['child-three'].parent,'master-three')
   await page.close()
  })
+ await test('master drag preserves its subtree and an empty row editor creates nothing',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:930}})
+  const harbour=notebook(page,'Harbour Retail')
+  await harbour.getByRole('button',{name:'Focus Harbour Retail',exact:true}).click()
+  const source=harbour.getByRole('button',{name:'Drag Issue Harbour tender',exact:true})
+  const writer=harbour.getByRole('textbox',{name:'Write in Harbour Retail'})
+  await writer.fill('Second master');await writer.press('Enter')
+  const count=Object.keys((await state(page)).tasks).length
+  await harbour.getByRole('button',{name:'Add child to Issue Harbour tender',exact:true}).click()
+  await harbour.locator('[data-task=tender] > form').getByRole('textbox').press('Escape')
+  assert.equal(Object.keys((await state(page)).tasks).length,count)
+  await gesture(page,source,()=>center(harbour.getByText('Drop to nest under Second master',{exact:true})))
+  const nested=await state(page)
+  assert.equal(nested.tasks.tender.parent,Object.values(nested.tasks).find(task=>task.text==='Second master').id)
+  assert.equal(nested.tasks.price.parent,'tender')
+  await gesture(page,source,()=>center(harbour.getByText('Drop here to promote to a master',{exact:true})))
+  const promoted=await state(page)
+  assert.equal(promoted.tasks.tender.parent,undefined)
+  assert.equal(promoted.tasks.price.parent,'tender')
+  await page.close()
+ })
  await test('review menus dismiss without clearing child entry and search retains workspace context',async()=>{
   const page=await pageFor({viewport:{width:1440,height:930}})
   const pad=notebook(page,'Harbour Retail')
@@ -547,8 +568,8 @@ try {
     ]})
     if(pathname==='/rest/v1/centurian_messages'){
       if(searchParams.has('task_id')||searchParams.get('space_id')==='eq.space-two')return route.fulfill({headers,json:[]})
-      assert.equal(searchParams.get('space_id'),'eq.space-one')
       if(searchParams.get('id')==='eq.mention-one')return route.fulfill({headers,json:historicalMention})
+      assert.equal(searchParams.get('space_id'),'eq.space-one')
       return route.fulfill({headers,json:[...chat].reverse()})
     }
     if(pathname==='/rest/v1/centurian_project_files')return route.fulfill({headers,json:chatFiles})
@@ -573,7 +594,7 @@ try {
     }
     if(pathname==='/rest/v1/centurian_task_files')return route.fulfill({headers,json:taskUploads.map(object_path=>({object_path,file_name:'proof.txt',message_id:null}))})
     if(pathname==='/rest/v1/rpc/send_task_attachments')return route.fulfill({headers,json:null})
-    if(pathname==='/rest/v1/centurian_inbox_snoozes'||pathname==='/rest/v1/centurian_task_mentions'||pathname==='/rest/v1/centurian_accountability')return route.fulfill({headers,json:[]})
+    if(pathname==='/rest/v1/centurian_discussion_reply_notifications'||pathname==='/rest/v1/centurian_discussion_follows'||pathname==='/rest/v1/centurian_inbox_snoozes'||pathname==='/rest/v1/centurian_task_mentions'||pathname==='/rest/v1/centurian_accountability')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
       const message=request.postDataJSON()
       assert.equal(message.p_space,'space-one')
@@ -672,7 +693,7 @@ try {
   const mention=page.getByRole('listitem').filter({hasText:'Workspace mention from'})
   await mention.getByRole('button',{name:/Workspace mention/}).click()
   await page.getByRole('button',{name:'Open conversation',exact:true}).click()
-  await page.getByText(historicalMention.body,{exact:true}).waitFor()
+  await discussion.getByText(historicalMention.body,{exact:true}).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('message'),'mention-one')
   await primary.getByRole('button',{name:'Inbox',exact:true}).click()
   await mention.getByRole('button',{name:/Workspace mention/}).click()

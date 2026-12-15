@@ -117,8 +117,38 @@ try {
   await capture(mobile,'08-inbox-mobile')
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   await mobile.close()
+  if(visuals){
+    await page.evaluate(()=>{
+      const key='centurian-next-cn01-v1'
+      const state=JSON.parse(localStorage.getItem(key))
+      const titles=['Review supplier quote','Issue panel drawings','Check delivery window','Confirm approval','Price sample signage','Update risk register']
+      const groups=['General','Estimating','Projects','Procurement']
+      for(let index=0;index<72;index++){
+        const id='dense-action-'+index
+        state.tasks[id]={id,text:titles[index%titles.length]+' '+(index+1),owner:['Me','Alex Morgan','Sam Taylor'][index%3],
+          requester:'Me',workspace:'harbour',department:groups[index%4],parent:index%6?'dense-action-'+(index-index%6):undefined,
+          due:index%3?'2027-01-15':'2025-12-15',done:index%7===0,priority:['Normal','Urgent','High','Low'][index%4],discussion:[]}
+        if(index<24)state.events.push({id:'fixture-event-'+index,task:id,kind:['mention','assignment','review'][index%3],
+          text:['Discussion update','Task allocated','Review requested'][index%3],at:'2026-12-15T09:00:00Z',read:index%5===0})
+      }
+      localStorage.setItem(key,JSON.stringify(state))
+    })
+    await page.reload()
+    await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
+    const project=page.getByRole('region',{name:'Project meeting actions'})
+    assert.ok(await project.locator('.task-branch').count()>=72)
+    await capture(page,'09-dense-workspace-desktop')
+    await nav.getByRole('button',{name:'Inbox',exact:true}).click()
+    assert.ok(await page.getByRole('region',{name:'Inbox',exact:true}).getByRole('listitem').count()>=24)
+    await page.getByRole('region',{name:'Inbox',exact:true}).getByRole('listitem').first().getByRole('button').click()
+    await capture(page,'10-dense-inbox-desktop')
+    await page.setViewportSize({width:390,height:844})
+    await capture(page,'11-dense-inbox-mobile')
+    await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
+    await capture(page,'12-dense-workspace-mobile')
+  }
   assert.deepEqual(errors,[])
-  assert.deepEqual(remoteRequests,/^https?:/.test(url.protocol)?[url.href]:[])
+  assert.deepEqual(remoteRequests,/^https?:/.test(url.protocol)?(visuals?[url.href,page.url()]:[url.href]):[])
   console.log('PASS: Chromium review package, persistent synthetic label, navigation, drag, inline allocation, chat, add/download/remove file and Inbox. Only the local HTML request.')
 }finally{
   await browser.close()

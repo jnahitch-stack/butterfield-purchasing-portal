@@ -306,6 +306,10 @@ try{
     await panel.getByText('Matching file: meeting-notes.txt',{exact:true}).waitFor()
     const mentions=result(await member.client.from('centurian_task_mentions').select('message_id').eq('task_id',canonical),'recipient task mention')
     assert.equal(mentions.length,2)
+    const firstMessage=result(await member.client.from('centurian_messages').select('id').eq('task_id',canonical)
+      .eq('body','Meeting action '+token+' '+token).single(),'find root to follow')
+    result(await member.client.from('centurian_discussion_follows').insert({message_id:firstMessage.id}),'follow a canonical thread')
+    assert.ok((await nonmember.client.from('centurian_discussion_follows').insert({message_id:firstMessage.id})).error)
     for(const role of [nonmember,inactive,owner]){
       const other=result(await role.client.from('centurian_task_mentions').select('message_id').eq('task_id',canonical),'no delivery outside intended recipient')
       assert.equal(other.length,0)
@@ -342,6 +346,11 @@ try{
     assert.equal(follow.length,1)
     assert.equal(follow[0].reply_to,first.id)
     assert.equal(follow[0].space_id,null)
+    assert.deepEqual(result(await member.client.from('centurian_discussion_reply_notifications').select('message_id').eq('task_id',canonical),
+      'member receives followed reply'),[{message_id:follow[0].id}])
+    assert.deepEqual(result(await owner.client.from('centurian_discussion_reply_notifications').select('message_id').eq('task_id',canonical),
+      'sender does not receive notification'),[])
+    result(await member.client.from('centurian_discussion_follows').delete().eq('message_id',firstMessage.id),'unfollow thread')
 
 
   })
@@ -399,6 +408,7 @@ try{
     await pageB.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Inbox'}).click()
     await pageB.getByRole('button',{name:'Refresh inbox'}).click()
     const inbox=pageB.getByRole('region',{name:'Inbox',exact:true})
+    await inbox.getByText('104 related events',{exact:true}).click()
     await inbox.getByRole('listitem').nth(104).waitFor()
     assert.ok(await inbox.getByRole('listitem').count()>=105)
   })

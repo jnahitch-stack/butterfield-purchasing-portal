@@ -8,7 +8,7 @@ import { attachmentBytes, attachmentLimit, prepareAttachments, spaceBucket, task
 type Message = {task_id?:string;id:string;author:string;body:string;created_at:string;reply_to:string|null}
 type ProjectFile = {bucket?:string;id:string;file_name:string;object_path:string;message_id?:string|null}
 type Space = {id:string;name:string}
-type Notification = {id:string;created_at:string;read_at:string|null;target:string;kind:'Allocation'|'Mention'|'Task mention';author?:string;space?:string;task?:string}
+type Notification = {id:string;created_at:string;read_at:string|null;target:string;kind:'Allocation'|'Mention'|'Task mention'|'Reply';author?:string;space?:string;task?:string}
 function useRefreshRevision(enabled:boolean){
   const [revision,setRevision]=useState(0)
   useEffect(()=>{
@@ -34,6 +34,14 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
   const [missingMessage,setMissingMessage]=useState(false)
   const [preview,setPreview]=useState<{name:string;url:string;mime:string}>()
   const [messages,setMessages]=useState<Message[]>()
+  const [follows,setFollows]=useState<string[]>([])
+  async function toggleFollow(message:Message){
+    const followed=follows.includes(message.id)
+    const result=followed?await db.from('centurian_discussion_follows').delete().eq('message_id',message.id):
+      await db.from('centurian_discussion_follows').insert({message_id:message.id})
+    if(result.error)setError('Could not update thread following.')
+    else setFollows(current=>followed?current.filter(id=>id!==message.id):[...current,message.id])
+  }
   const [files,setFiles]=useState<ProjectFile[]>([])
   const [draft,setDraft]=useState('')
   const at=draftToken(cursor)
@@ -72,6 +80,11 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
       messages.sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))
     }
     setMessages(messages)
+    if(messages.length){
+      const following=await db.from('centurian_discussion_follows').select('message_id').in('message_id',messages.map(message=>message.id))
+      if(generation.current!==request)return
+      setFollows(following.data?.map(item=>item.message_id)||[])
+    }else setFollows([])
     if(kind==='space'){
       const listing=await db.from('centurian_project_files').select('id,file_name,object_path,message_id')
         .eq('space_id',target).order('created_at',{ascending:false}).limit(100)
@@ -116,7 +129,11 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
     const result=kind==='space'?await db.rpc('centurian_mark_space_read',{p_space:target,p_message:newest.id}):
       await db.rpc('mark_task_discussion_read',{p_task:target,p_message:newest.id})
     if(result.error)setError('Could not mark this conversation as read.')
-    else activityChanged?.()
+    else{
+      await db.from('centurian_discussion_reply_notifications').update({read_at:new Date().toISOString()})
+        .is('read_at',null).eq(kind==='space'?'space_id':'task_id',target).lte('created_at',newest.created_at)
+      activityChanged?.()
+    }
   }
 
   function addFiles(incoming:File[]){
@@ -216,6 +233,7 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
       }
       setPicked([]);setRetryAttachment(undefined);attachmentBatch.current=[];submission.current=undefined
       await refresh()
+      activityChanged?.()
     }catch{setError('Could not confirm cancellation. The files remain selected so you can retry.')}
     finally{busy.current=false;setPending(false)}
   }
@@ -255,6 +273,9 @@ export function ConnectedDiscussion({db,kind,target,email,messageId,fileName,sec
         <button type="button" key={file.id} onClick={()=>void download(file)}>{file.file_name}</button>)}
       {kind==='space'&&message.task_id?<button type="button" onClick={()=>openThread?.(message.task_id!,message.id)}>Open task thread</button>:
         <details><summary>Thread and replies</summary>
+          <button type="button" aria-pressed={follows.includes(message.id)} onClick={()=>void toggleFollow(message)}>
+            {follows.includes(message.id)?'Unfollow thread':'Follow thread'}
+          </button>
           {messages?.filter(item=>item.reply_to===message.id).map(item=><p key={item.id}><strong>{item.author}</strong> · {item.body}</p>)}
           <button type="button" disabled={locked} onClick={()=>setReply(message)}>Reply</button>
         </details>}
@@ -540,6 +561,8 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
   const [filter,setFilter]=useState('')
   const [selection,setSelection]=useState('')
   const [preview,setPreview]=useState('')
+  const [replyDrafts,setReplyDrafts]=useState<Record<string,string>>({})
+  const replySubmission=useRef<{message:string;body:string;id:string}|undefined>(undefined)
   const [snoozes,setSnoozes]=useState<Record<string,string>>({})
   const activeItem=items.find(item=>item.kind+item.id===selection)
   const [error,setError]=useState(false)
@@ -573,6 +596,12 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
     let active=true
     void Promise.allSettled([
       readNotifications(async (from,to)=>{
+        const result=await db.from('centurian_discussion_reply_notifications').select('message_id,task_id,space_id,author,created_at,read_at')
+          .order('created_at',{ascending:false}).order('message_id').range(from,to)
+        return {...result,data:result.data?.map(row=>({...row,id:row.message_id,target:row.message_id,
+          task:row.task_id||undefined,space:row.space_id||undefined,kind:'Reply' as const}))||null}
+      }),
+      readNotifications(async (from,to)=>{
         const result=await db.from('task_notifications').select('id,task_id,created_at,read_at').eq('recipient',email)
           .order('created_at',{ascending:false}).order('id').range(from,to)
         return {...result,data:result.data?.map(row=>({...row,target:row.task_id,kind:'Allocation' as const}))||null}
@@ -605,12 +634,39 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
       item.kind==='Task mention'?db.from('centurian_task_mentions').update({read_at}).eq('message_id',item.id).eq('task_id',item.task):
       db.from('centurian_chat_mentions').update({read_at}).eq('message_id',item.id).eq('space_id',item.space)
     try{
-      const result=await query.eq('recipient',email).is('read_at',null)
+      const result=item.kind==='Reply'?await db.from('centurian_discussion_reply_notifications').update({read_at})
+        .eq('message_id',item.id).is('read_at',null):await query.eq('recipient',email).is('read_at',null)
       if(result.error){setError(true);return}
       refresh()
     }finally{setSaving('')}
   }
+  async function sendReply(item:Notification){
+    const body=replyDrafts[item.id]?.trim()
+    if(!body||saving)return
+    if(replySubmission.current?.message!==item.id||replySubmission.current.body!==body){
+      replySubmission.current={message:item.id,body,id:crypto.randomUUID()}
+    }
+    const id=replySubmission.current.id
+    setSaving(item.id);setError(false)
+    try{
+      if(item.space){
+        const response=await db.rpc('centurian_send_to_space',{p_space:item.space,p_submission:id,p_body:body,p_files:[],p_reply:item.target})
+        if(response.error||response.data!==id)throw new Error('Reply delivery could not be confirmed.')
+      }else if(item.task){
+        const response=await db.from('centurian_messages').insert({id,task_id:item.task,body,reply_to:item.target})
+        if(response.error){
+          const saved=await db.from('centurian_messages').select('id').eq('id',id).eq('task_id',item.task)
+            .eq('author',email).eq('body',body).maybeSingle()
+          if(!saved.data||saved.error)throw response.error
+        }
+      }else return
+      replySubmission.current=undefined
+      setReplyDrafts(current=>({...current,[item.id]:''}))
+    }catch{setError(true)}
+    finally{setSaving('')}
+  }
   function title(item:Notification){
+    if(item.kind==='Reply')return 'Followed reply · '+(taskLabels.get(item.task||'')||item.author||'Workspace')
     return item.kind==='Mention'?'Workspace mention from '+item.author:item.kind==='Task mention'?
       'Task mention · '+(taskLabels.get(item.task||'')||'Task unavailable'):'Task allocation · '+(taskLabels.get(item.target)||'Task unavailable')
   }
@@ -622,6 +678,18 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
     (!filter||(filter==='Allocation'?item.kind==='Allocation':filter==='Mentions'&&item.kind!=='Allocation'))&&
     (!snoozes[item.kind+item.id]||Date.parse(snoozes[item.kind+item.id])<=Date.now()))
   const requests=Object.values(state.tasks).filter(task=>task.requester==='Me'&&task.owner!=='Me')
+  const grouped=new Map<string,Notification[]>()
+  for(const item of displayed){
+    const key=item.task?'task:'+item.task:item.space?'space:'+item.space:'task:'+item.target
+    const group=grouped.get(key)||[]
+    group.push(item);grouped.set(key,group)
+  }
+  function itemRow(item:Notification){
+    return <li key={item.kind+item.id} data-unread={!item.read_at} data-selected={selection===item.kind+item.id}>
+      <button type="button" onClick={()=>{setPreview('');setSelection(item.kind+item.id)}}>{title(item)}</button>
+      <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</time>
+    </li>
+  }
   return <section className="simple-view" aria-label="Inbox">
     <header className="section-heading"><div><h1>Inbox</h1><p>Messages, allocations and decisions</p></div><button type="button" onClick={refresh}>Refresh inbox</button></header>
     <div className="tabs inbox-categories">
@@ -629,22 +697,30 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
         <button type="button" key={value} aria-pressed={filter===value} onClick={()=>{setFilter(value);setSelection('')}}>{label}</button>)}
     </div>
     {error&&<p role="alert">Could not load or update some notifications.</p>}
-    {filter==='Review'?review:filter==='Requests'?<ul className="inbox">{requests.map(task=>
+    <div hidden={filter!=='Review'}>{review}</div>
+    {filter==='Review'?null:filter==='Requests'?<ul className="inbox">{requests.map(task=>
       <li key={task.id}><button type="button" onClick={()=>openTask(task.id)}>{task.text}</button>
         <span className={'chip'+(!task.done&&task.due&&task.due<today()?' overdue':'')}>{task.done?'Complete':task.due&&task.due<today()?'Overdue':'Open'}</span></li>)}</ul>:
     <div className="inbox-layout">
       <div>
         <label className="check-label"><input type="checkbox" checked={unreadOnly} onChange={event=>setUnreadOnly(event.target.checked)}/>Unread only</label>
         {!displayed.length&&<p>No notifications in this view.</p>}
-        <ol className="inbox">{displayed.map(item=><li key={item.kind+item.id} data-unread={!item.read_at} data-selected={selection===item.kind+item.id}>
-          <button type="button" onClick={()=>{setPreview('');setSelection(item.kind+item.id)}}>{title(item)}</button>
-          <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</time>
-        </li>)}</ol>
+        <ol className="inbox">{[...grouped].flatMap(([key,group])=>group.length===1?[itemRow(group[0])]:[
+          itemRow(group[0]),
+          <li className="inbox-related" key={key}><details><summary>{group.length-1} related events</summary>
+            <ol className="inbox">{group.slice(1).map(itemRow)}</ol>
+          </details></li>
+        ])}</ol>
       </div>
       <section className="inbox-reader" aria-label="Reading pane">
         {activeItem?<><span className="chip">{activeItem.kind}</span><h2>{title(activeItem)}</h2>
           <time dateTime={activeItem.created_at}>{new Date(activeItem.created_at).toLocaleString('en-GB')}</time>
-          {activeItem.kind!=='Allocation'&&<p className="message-body">{preview||'Loading message…'}</p>}
+          {activeItem.kind!=='Allocation'&&<><p className="message-body">{preview||'Loading message…'}</p>
+            <form className="discussion-form" onSubmit={event=>{event.preventDefault();void sendReply(activeItem)}}>
+              <label>Quick reply<textarea value={replyDrafts[activeItem.id]||''} disabled={Boolean(saving)}
+                onChange={event=>setReplyDrafts(current=>({...current,[activeItem.id]:event.target.value}))}/></label>
+              <button type="submit" disabled={Boolean(saving)||!replyDrafts[activeItem.id]?.trim()}>Send reply</button>
+            </form></>}
           <div className="button-pair">
             <button type="button" className="primary" onClick={()=>open(activeItem)}>{activeItem.kind==='Allocation'?'Open task':'Open conversation'}</button>
             {!activeItem.read_at&&<button type="button" disabled={Boolean(saving)} onClick={()=>void markRead(activeItem)}>Mark read</button>}
