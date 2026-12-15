@@ -55,6 +55,35 @@ const before=async locator=>{const r=await locator.boundingBox();assert.ok(r);re
 const after=async locator=>{const r=await locator.boundingBox();assert.ok(r);return {x:r.x+r.width*.5,y:r.y+r.height-2}}
 
 try {
+ await test('notebook context and urgency are local and completed visibility retains task records',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:930}})
+  await page.evaluate(()=>{
+    const key='centurian-next-cn01-v1'
+    const value=JSON.parse(localStorage.getItem(key))
+    value.tasks.survey.completedAt='2020-01-01T00:00:00Z'
+    localStorage.setItem(key,JSON.stringify(value))
+  })
+  await page.reload()
+  const pad=notebook(page,'Harbour Retail')
+  await pad.getByRole('button',{name:'Edit Check supplier prices',exact:true}).waitFor()
+  assert.equal(await pad.getByRole('button',{name:'Edit Confirm survey allowance',exact:true}).count(),0)
+  await page.getByLabel('Show older completed tasks').check()
+  await pad.getByRole('button',{name:'Edit Confirm survey allowance',exact:true}).waitFor()
+  assert.equal((await state(page)).tasks.survey.done,true)
+  await pad.getByLabel('Notepad options for Harbour Retail').click()
+  await pad.getByRole('combobox',{name:'Workspace for new actions',exact:true}).selectOption('ridge')
+  await pad.getByLabel('Mark notebook urgent').check()
+  await pad.getByLabel('Notepad options for Harbour Retail').click()
+  const capture=pad.getByRole('textbox',{name:'Write in Harbour Retail'})
+  await capture.fill('Inspect site plans')
+  await capture.press('Enter')
+  const data=await state(page)
+  assert.equal(Object.values(data.tasks).find(task=>task.text==='Inspect site plans').workspace,'ridge')
+  assert.equal(data.tasks.price.workspace,'harbour')
+  assert.equal(data.tasks.tender.priority,'Normal')
+  assert.equal(data.pads.find(item=>item.id==='harbour-pad').urgent,true)
+  await page.close()
+ })
  await test('review menus dismiss without clearing child entry and search retains workspace context',async()=>{
   const page=await pageFor({viewport:{width:1440,height:930}})
   const pad=notebook(page,'Harbour Retail')

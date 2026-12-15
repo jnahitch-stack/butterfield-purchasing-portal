@@ -6,7 +6,7 @@ export type TaskRow = {
   id: string; parent_id: string | null; owner: string | null; created_by: string;
   personnel_id: string | null; description: string; project: string; project_id: string | null;
   department: string; status: string; priority: string; due: string | null;
-  updated_at: string; activity_id: string | null; follows_programme: boolean; request_type: string;
+  updated_at: string; completed_at?:string|null; activity_id: string | null; follows_programme: boolean; request_type: string;
 }
 type ProjectRow = {id: string; customer: string; site: string; reference: string; centurian_spaces: {name: string} | null}
 type PersonRow = {id: string; display_name: string; email: string | null}
@@ -70,7 +70,7 @@ export async function readRegister(db: SupabaseClient,live=false): Promise<Regis
   if(access.error||access.data!==true)throw new Error(live?'This account is not active in Centurian.':'This account is not active in Centurian staging.')
   const [tasks,projects,people,departments]=await Promise.all([
     readAll<TaskRow>((from,to)=>db.from('tasks').select(
-      'id,parent_id,owner,created_by,personnel_id,description,project,project_id,department,status,priority,due,updated_at,activity_id,follows_programme,request_type'
+      'id,parent_id,owner,created_by,personnel_id,description,project,project_id,department,status,priority,due,updated_at,completed_at,activity_id,follows_programme,request_type'
     ).eq('private',false).is('archived_at',null).order('id').range(from,to)),
     readAll<ProjectRow>((from,to)=>db.from('beta_projects').select(
       'id,customer,site,reference,centurian_spaces(name)'

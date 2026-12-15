@@ -19,7 +19,7 @@ function App() {
   const [mobile,setMobile]=useState(matchMedia('(max-width: 680px)').matches)
   const [alert,setAlert]=useState('')
   const [storageOk,setStorageOk]=useState(true)
-  const [undo,setUndo]=useState<State>()
+  const [undo,setUndo]=useState<State[]>([])
   const drafts=useRef(new Map<string,string>())
   const [reviewFiles,setReviewFiles]=useState<Record<string,File[]>>({})
   useEffect(()=>setStorageOk(save(state)),[state])
@@ -30,14 +30,15 @@ function App() {
     return ()=>media.removeEventListener('change',resize)
   },[])
   function commit(next: State, message: string) {
-    if(next!==state){setUndo(state);setState(next)}
+    if(next!==state){setUndo(history=>[...history.slice(-19),state]);setState(next)}
     setAlert(message)
   }
   function revert(){
-    if(!undo)return
+    const previous=undo.at(-1)
+    if(!previous)return
     // Keep navigation/filter preferences changed after the action being undone.
-    setState({...undo,filters:state.filters,scope:state.scope,focus:state.focus,folded:state.folded})
-    setUndo(undefined);setAlert('Last change undone.')
+    setState({...previous,completion:state.completion,filters:state.filters,scope:state.scope,focus:state.focus,folded:state.folded})
+    setUndo(history=>history.slice(0,-1));setAlert('Last change undone.')
   }
   useEffect(()=>{
     const keys=(event: KeyboardEvent)=>{
@@ -59,7 +60,7 @@ function App() {
     const good=text.filter(line=>line.length<=300), failed=text.filter(line=>line.length>300)
     const master=parent?state.tasks[parent]:undefined
     const tasks=good.map(line=>({id:id(),text:line,owner:'Me',requester:'Me',
-      workspace:master?.workspace??(pad.mode==='automatic'&&pad.filter.workspace!=='standalone'?pad.filter.workspace:''),
+      workspace:master?.workspace??pad.workspace??(pad.mode==='automatic'&&pad.filter.workspace!=='standalone'?pad.filter.workspace:''),
       department:master?.department||(pad.mode==='automatic'&&pad.filter.department)||'General',due:'',done:false,priority:'Normal',
       parent:master?.id,discussion:[]} satisfies Task))
     if(!tasks.length){setAlert('Keep each action to 300 characters.');return {remainder:failed.join('\n')}}
@@ -78,7 +79,7 @@ function App() {
     searchResults={findTasks(state,state.filters.search).map(task=>({id:task.id,label:task.text,open:()=>setDrawer(task.id)}))} unread={unread}
     modeLabel={reviewOnly?'Business review · Synthetic data · This browser only':undefined}
     status={storageOk?(alert||'Synthetic preview'):'Browser storage is unavailable. Changes will reset on reload.'}
-    controls={undo&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>
+    controls={undo.length>0&&<button type="button" className="quiet" onClick={revert}><Undo2 size={14} aria-hidden="true"/>Undo</button>}>
       <div hidden={view!=='My Work'} className="desk-view">
         <Desk state={state} mobile={mobile} setState={setState} commit={commit} capture={capture} message={setAlert}
           actions={{update,open:setDrawer,nest:(task,parent)=>{const result=reparent(state,task,parent);commit(result.state,result.message)},
@@ -93,7 +94,8 @@ function App() {
         onReviewFiles={items=>setReviewFiles(current=>({...current,[workspace]:items}))}/>}
       {view==='Inbox'&&<Inbox state={state} open={setDrawer} commit={commit}/>}
     {selected&&<TaskDrawer key={selected.id} task={selected} state={state} open={setDrawer} commit={commit}
-      close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current}/>}
+      close={()=>setDrawer('')} workspace={id=>{setWorkspace(id);setView('Workspaces');setDrawer('')}} drafts={drafts.current} reviewFiles={reviewOnly?reviewFiles['task:'+selected.id]||[]:undefined}
+      onReviewFiles={items=>setReviewFiles(current=>({...current,['task:'+selected.id]:items}))}/>}
   </ApplicationShell>
 }
 const root=createRoot(document.getElementById('root')!)

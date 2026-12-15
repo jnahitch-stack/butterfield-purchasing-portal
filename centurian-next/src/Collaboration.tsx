@@ -25,22 +25,17 @@ function Messages({ messages, open }: { messages: Message[]; open: Props['open']
       {message.task && <button type="button" onClick={() => open(message.task!)}>Open referenced action</button>}</li>)}</ol>
 }
 
-export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles}: Props & {
-  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
-}) {
-  const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
-  const [reference, setReference] = useState('')
+function ReviewFileTray({files,onFiles}:{files:File[];onFiles:(files:File[])=>void}){
   const [fileNotice,setFileNotice]=useState('')
   function addReviewFiles(selected:File[]){
-    if(!reviewFiles||!onReviewFiles)return
-    const next=[...reviewFiles]
+    const next=[...files]
     let skipped=false
     for(const file of selected){
       if(file.size>5*1024*1024||next.length>=10){skipped=true;continue}
       next.push(file)
     }
-    onReviewFiles(next)
-    setFileNotice(skipped?'Up to 10 files per workspace, with a 5 MB limit per file.':'')
+    onFiles(next)
+    setFileNotice(skipped?'Up to 10 files per review area, with a 5 MB limit per file.':'')
   }
   function downloadReviewFile(file:File){
     const url=URL.createObjectURL(file)
@@ -50,20 +45,7 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
     link.click()
     window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
-  const [,setRevision] = useState(0)
-  const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
-  const chat = state.chats[workspace] || []
-  const descriptor = workspaces.find(item => item.id === workspace)
-  return <section className="simple-view">
-    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('');setFileNotice('')}}>
-      {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
-    <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
-    <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
-    {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
-      <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
-      <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
-    </li>)}</ul>:tab==='Files'?<div className="file-list">
-      {reviewFiles&&onReviewFiles&&<section aria-label="Review files" className="discussion-form"
+  return <section aria-label="Review files" className="discussion-form"
         onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault()}}
         onDrop={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();addReviewFiles(Array.from(event.dataTransfer.files))}}}>
         <h2>Try adding a file</h2>
@@ -73,11 +55,32 @@ export function WorkspaceView({state, open, commit, workspace, setWorkspace, dra
           event.currentTarget.value=''
         }}/></label>
         {fileNotice&&<p role="status">{fileNotice}</p>}
-        <ul>{reviewFiles.map((file,index)=><li key={index}>
+        <ul>{files.map((file,index)=><li key={index}>
           <button type="button" onClick={()=>downloadReviewFile(file)}>Download {file.name}</button>
-          <button type="button" aria-label={'Remove '+file.name} onClick={()=>onReviewFiles(reviewFiles.filter((_,i)=>i!==index))}>Remove</button>
+          <button type="button" aria-label={'Remove '+file.name} onClick={()=>onFiles(files.filter((_,i)=>i!==index))}>Remove</button>
         </li>)}</ul>
-      </section>}
+      </section>
+}
+
+export function WorkspaceView({state, open, commit, workspace, setWorkspace, drafts, reviewFiles, onReviewFiles}: Props & {
+  workspace: string; setWorkspace: (id: string) => void; drafts: Map<string, string>; reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
+}) {
+  const [tab, setTab] = useState<'Work'|'Chat'|'Files'|'Programme'|'Details'>('Work')
+  const [reference, setReference] = useState('')
+  const [,setRevision] = useState(0)
+  const tasks = Object.values(state.tasks).filter(task => task.workspace === workspace)
+  const chat = state.chats[workspace] || []
+  const descriptor = workspaces.find(item => item.id === workspace)
+  return <section className="simple-view">
+    <label>Workspace <select value={workspace} onChange={event => {setWorkspace(event.target.value);setReference('')}}>
+      {workspaces.map(item=><option key={item.id} value={item.id}>{item.name} · {item.detail}</option>)}</select></label>
+    <h1>{descriptor?.name}</h1><p>{descriptor?.detail}</p>
+    <WorkspaceTabs tab={tab} onChange={setTab} items={['Work','Chat','Files']}/>
+    {tab==='Work'?<ul className="workspace-tasks">{tasks.map(task=><li key={task.id}>
+      <button type="button" onClick={()=>open(task.id)}>{task.text}</button>
+      <span>{task.owner} · {status(state.tasks,task)}{task.programme?' · Programme':''}</span>
+    </li>)}</ul>:tab==='Files'?<div className="file-list">
+      {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
       {tasks.map(task=><SampleFile key={task.id} task={task}/>)}
     </div>:<>
       <h2>General chat <small className="simulation">Simulated</small></h2><Messages messages={chat} open={open}/>
@@ -116,8 +119,8 @@ export function Inbox({ state,open,commit }:Props) {
   </section>
 }
 
-export function TaskDrawer({ task, state, open, commit, close, workspace, drafts }: Props & {
- task:Task; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>
+export function TaskDrawer({ task, state, open, commit, close, workspace, drafts, reviewFiles, onReviewFiles }: Props & {
+ task:Task; close:()=>void; workspace:(id:string)=>void; drafts:Map<string,string>;reviewFiles?:File[];onReviewFiles?:(files:File[])=>void
 }) {
   const [tab,setTab]=useState('Discussion')
   const [eventKind,setEventKind]=useState<Event['kind']>('follow-up')
@@ -150,6 +153,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
           onChange={event=>{drafts.set(task.id,event.target.value);redraw(value=>value+1)}} required/>
         <button type="submit" className="primary"><Send size={15} aria-hidden="true"/>Send reply</button>
       </form>
+      {reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}
       <details className="accountability"><summary>Follow-up, escalation or review</summary>
         <form className="discussion-form" onSubmit={event=>{
           event.preventDefault()
@@ -169,7 +173,7 @@ export function TaskDrawer({ task, state, open, commit, close, workspace, drafts
         </form>
       </details>
     </>}
-    {tab==='Files'&&<><h3>Files</h3><SampleFile task={task}/></>}
+    {tab==='Files'&&<><h3>Files</h3>{reviewFiles&&onReviewFiles&&<ReviewFileTray files={reviewFiles} onFiles={onReviewFiles}/>}<SampleFile task={task}/></>}
     {tab==='Details'&&<><dl>
       <dt>Task ID</dt><dd>{task.id}</dd><dt>Owner</dt><dd>{task.owner}</dd>
       <dt>Requested by</dt><dd>{task.requester}</dd><dt>Status</dt><dd>{status(state.tasks,task)}</dd>

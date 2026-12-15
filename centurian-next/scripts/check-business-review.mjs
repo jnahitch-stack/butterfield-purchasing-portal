@@ -37,6 +37,19 @@ try {
   await page.getByRole('searchbox',{name:'Find a person'}).fill('Alex')
   await page.getByRole('button',{name:'Alex Morgan',exact:true}).click()
   assert.match(await pad.getByRole('button',{name:'Assign Check supplier prices'}).textContent(),/Alex Morgan$/)
+  await pad.getByRole('button',{name:'Open details for Check supplier prices'}).click()
+  const drawer=page.getByRole('complementary',{name:'Task details'})
+  const taskDrop=await page.evaluateHandle(()=>{
+    const transfer=new DataTransfer()
+    transfer.items.add(new File(['Dummy task drop'],'task-dummy.txt',{type:'text/plain'}))
+    return transfer
+  })
+  await drawer.getByRole('region',{name:'Review files'}).dispatchEvent('drop',{dataTransfer:taskDrop})
+  await drawer.getByRole('button',{name:'Download task-dummy.txt',exact:true}).waitFor()
+  await taskDrop.dispose()
+  await drawer.getByRole('button',{name:'Files',exact:true}).click()
+  await drawer.getByRole('button',{name:'Download task-dummy.txt',exact:true}).waitFor()
+  await drawer.getByRole('button',{name:'Close task details',exact:true}).click()
   await nav.getByRole('button',{name:'Workspaces',exact:true}).click()
   await page.getByRole('button',{name:'Chat',exact:true}).click()
   await page.getByRole('textbox',{name:'Workspace message'}).fill('Review chat exercise')
@@ -47,6 +60,7 @@ try {
     name:'review-dummy.txt',mimeType:'text/plain',buffer:Buffer.from('Dummy review attachment')
   })
   const tray=page.getByRole('region',{name:'Review files'})
+  assert.equal(await tray.getByRole('button',{name:'Download task-dummy.txt',exact:true}).count(),0)
   const dropped=await page.evaluateHandle(()=>{
     const transfer=new DataTransfer()
     transfer.items.add(new File(['Dummy drop'],'dropped-review.txt',{type:'text/plain'}))

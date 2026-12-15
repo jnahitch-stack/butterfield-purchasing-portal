@@ -14,7 +14,7 @@ export function Filters({ value, update, scope, onScope, directory, showSearch=t
   ]
   return <div className="filters">
     {scope && <label>Scope<select aria-label="Scope" value={scope} onChange={event => onScope?.(event.target.value as Scope)}>
-      {scopes.map(item => <option key={item}>{item}</option>)}</select></label>}
+      {scopes.map(item => <option key={item} value={item}>{item==='My Requests'?'My Requests · Requested by me':item}</option>)}</select></label>}
     {choices.map(([key, label, options]) => <label key={key}>{label}<select aria-label={label} value={value[key]||''}
       onChange={event => update({ ...value, [key]: event.target.value })}>
       <option value="">Any</option>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}

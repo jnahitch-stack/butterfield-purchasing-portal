@@ -6,10 +6,24 @@ export type Status = 'Open' | 'Complete'
 export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string; priority?: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
 export type Message = { id: string; author: string; text: string; task?: string }
-export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
+export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; completedAt?: string; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[] }
 export type Rect = { x: number; y: number; w: number; h: number }
-export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour }
-export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[]; directory?: Directory }
+export type Pad = { id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour; workspace?:string; urgent?:boolean }
+export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[]; directory?: Directory; completion?:CompletionPreference }
+export type CompletionPreference = { hours:number; show:boolean }
+export const defaultCompletion:CompletionPreference={hours:24,show:false}
+
+export function completionVisible(state:State,task:Task,now=Date.now()){
+  const preference=state.completion||defaultCompletion
+  if(preference.show||state.filters.status==='Complete')return true
+  const branch=descendants(state.tasks,task.id)
+  const parents=new Set([...branch].map(key=>state.tasks[key]?.parent))
+  const leaves=[...branch].filter(key=>!parents.has(key)).map(key=>state.tasks[key])
+  // Only hide when all work in the branch is complete and its completion is dated.
+  if(!leaves.length||leaves.some(leaf=>!leaf?.done||!leaf.completedAt))return true
+  const times=leaves.map(leaf=>Date.parse(leaf.completedAt!))
+  return times.some(time=>!Number.isFinite(time))||now-Math.max(...times)<preference.hours*3600000
+}
 export type Directory = {people:{id:string;name:string}[];workspaces:{id:string;name:string;detail:string}[];departments:string[]}
 export function personName(person: string, directory?:Directory){return directory?.people.find(row=>row.id===person)?.name||person}
 export function workspacesFor(directory?:Directory){return directory?.workspaces||workspaces}
@@ -72,18 +86,18 @@ export function findTasks(state: State, search: string) {
 
 export function inScope(task: Task, scope: Scope) {
   if (scope === 'Team') return true
-  if (scope === 'My Requests') return task.requester === 'Me' && task.owner !== 'Me' && task.owner !== 'Unallocated'
+  if (scope === 'My Requests') return task.requester === 'Me' && task.owner !== 'Me'
   return task.owner === (scope === 'Unallocated' ? 'Unallocated' : 'Me')
 }
 
-export function taskTree(state: State, pad: Pad) {
+export function taskTree(state: State, pad: Pad, now=Date.now()) {
   const tasks = Object.values(state.tasks)
   const orderedIds = new Set<string>(pad.references)
   if (pad.mode === 'manual') for (const ref of pad.references) for (const child of descendants(state.tasks, ref)) orderedIds.add(child)
   else for (const task of tasks) if (matches(state, task, pad.filter)) orderedIds.add(task.id)
   const matched = new Set([...orderedIds].filter(key => {
     const task = state.tasks[key]
-    return task && inScope(task, state.scope) && matches(state, task, state.filters)
+    return task && (pad.mode==='automatic'&&pad.filter.status==='Complete'||completionVisible(state,task,now)) && inScope(task, state.scope) && matches(state, task, state.filters)
   }))
   const included = new Set(matched)
   for (const key of matched) {
@@ -146,6 +160,8 @@ export function reparent(state: State, taskId: string, parent?: string): Result 
 export function editTask(state: State, taskId: string, values: Partial<Task>, kind: Event['kind'], text: string): State {
   const task = state.tasks[taskId]
   if (!task) return state
-  return { ...state, tasks: { ...state.tasks, [taskId]: { ...task, ...values } },
+  const completion=values.done!==undefined&&values.done!==task.done
+    ?{completedAt:values.done?new Date().toISOString():undefined}:{}
+  return { ...state, tasks: { ...state.tasks, [taskId]: { ...task, ...values,...completion } },
     events: [{ id: id(), task: taskId, at: new Date().toISOString(), kind, text }, ...state.events] }
 }

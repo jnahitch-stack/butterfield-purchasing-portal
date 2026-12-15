@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedTaskHistory, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
 import { Desk } from './Desk'
-import { arrange, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
+import { arrange, defaultCompletion, emptyFilter, findTasks, id, type Pad, type State, type Task } from './model'
 import { attachRegisteredTask, captureRegisteredTask, captureSpaceTask, updateRegisteredTask } from './taskGateway'
 import type { Register } from './stagingService'
 
@@ -23,7 +23,15 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   reload:()=>Promise<void>;notice:(message:string)=>void;status:string;refresh:()=>void;logout:()=>void;busy:boolean}){
   const key=layoutKey(origin,register.email)
   const [pads,setPads]=useState(()=>readLayout(key))
-  const [referenceUndo,setReferenceUndo]=useState<{before:Pad[];after:Pad[]}>()
+  const [referenceUndo,setReferenceUndo]=useState<{before:Pad[];after:Pad[]}[]>([])
+  const [completion,setCompletion]=useState(()=>{
+    try{
+      const value=JSON.parse(localStorage.getItem(key+':completion')||'null')
+      if(value&&Number.isInteger(value.hours)&&value.hours>=1&&value.hours<=720&&typeof value.show==='boolean')return value as typeof defaultCompletion
+    }catch{/* Use the provisional defaults when local preferences cannot be read. */}
+    return defaultCompletion
+  })
+  useEffect(()=>{try{localStorage.setItem(key+':completion',JSON.stringify(completion))}catch{/* Personal view settings only. */}},[key,completion])
   const [scope,setScope]=useState<State['scope']>('My Work')
   const [filters,setFilters]=useState(emptyFilter)
   const [focus,setFocus]=useState<string>()
@@ -57,24 +65,25 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     id:row.id,text:row.description,owner:row.owner?.toLowerCase()===register.email?'Me':row.owner?.toLowerCase()||
       (row.personnel_id?'person:'+row.personnel_id:'Unallocated'),
     requester:row.created_by.toLowerCase()===register.email?'Me':row.created_by,department:row.department,
-    workspace:row.project_id||(row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',rawStatus:row.status,
+    workspace:row.project_id||(row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',completedAt:row.completed_at||undefined,rawStatus:row.status,
     priority:(['Normal','Low','High','Urgent'] as const).find(value=>value===row.priority)||'Normal',
     parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[]
   } satisfies Task]))
   const directory={people:[{id:'Me',name:'Me'},{id:'Unallocated',name:'Unallocated'},...register.people],
     workspaces:[...register.projects,...legacyWorkspaces.values()],departments:register.departments}
-  const state:State={tasks,directory,pads,scope,filters,focus,folded,events:[],chats:{}}
-  function storeLayout(next:State){setPads(next.pads);setScope(next.scope);setFilters(next.filters);setFocus(next.focus);setFolded(next.folded)}
+  const state:State={tasks,directory,pads,scope,filters,focus,folded,completion,events:[],chats:{}}
+  function storeLayout(next:State){setPads(next.pads);setScope(next.scope);setFilters(next.filters);setFocus(next.focus);setFolded(next.folded);setCompletion(next.completion||defaultCompletion)}
   function editReferences(next:State){
     if(next.pads===pads)return
-    setReferenceUndo({before:pads,after:next.pads})
+    setReferenceUndo(history=>[...history.slice(-19),{before:pads,after:next.pads}])
     storeLayout(next)
   }
   function undoReferences(){
-    if(referenceUndo?.after!==pads)return
-    setPads(referenceUndo.before)
-    setReferenceUndo(undefined)
-    notice('Notebook reference change undone.')
+    const step=referenceUndo.at(-1)
+    if(!step||step.after!==pads)return
+    setPads(step.before)
+    setReferenceUndo(history=>history.slice(0,-1))
+    notice('Personal notebook change undone. Shared task records were not changed.')
   }
   const canonical=register.tasks.find(row=>row.id===route.task)
   async function refreshAfterWrite(){
@@ -114,6 +123,11 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     const department=tasks[parent||'']?.department||pad.filter.department||
       (register.departments.includes('General')?'General':register.departments[0])
     if(!department){notice('An active department is required.');return {remainder:text.join('\n')}}
+    const binding=pad.workspace
+    if(!parent&&binding&&!projectForCapture(binding)){
+      notice('This notebook workspace is unavailable. Choose an accessible workspace before capturing.')
+      return {remainder:text.join('\n')}
+    }
     const batch=pad.id+':'+(parent||'')+':'+(spaceTask?.message||'')
     const previous=retry.current.get(batch)||[]
     const failed:{id:string;line:string}[]=[]
@@ -130,7 +144,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
             continue
           }
           await captureRegisteredTask(db,{id:token,description:line,owner:register.email,department,
-            parent,project:pad.mode==='automatic'?projectForCapture(pad.filter.workspace):null})
+            parent,project:projectForCapture(binding||(pad.mode==='automatic'?pad.filter.workspace:''))})
           saved.push(token)
         }catch(error){reason=error instanceof Error?error.message:'Capture failed.';failed.push({id:token,line})}
       }
@@ -147,7 +161,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     setSearch={search=>setFilters(current=>({...current,search}))}
     searchResults={findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>openTask(task.id)}))} unread={unread} status={status?<span role="alert">{status}</span>:'Connected'}
     controls={<div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button>
-      {referenceUndo?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
+      {referenceUndo.at(-1)?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
       <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.message}
         choose={id=>navigate('Workspaces',{space:id})} state={state} openTask={openTask} capture={capture} reload={reload}/>
@@ -157,7 +171,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
         openTask={openTask} openMessage={openMessage} onUnread={setUnread}/>
     </div>
     <div hidden={route.view!=='My Work'} className="desk-view">
-    <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{storeLayout(next);notice(text)}}
+    <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{editReferences(next);notice(text)}}
       capture={capture} message={notice} actions={{
         update,open:openTask,nest:()=>notice('Changing the parent of an existing task is not enabled. Add a child to create a new linked action.'),
         arrange:(task,source,target,mode)=>{

@@ -1,11 +1,11 @@
-import { GripVertical, Maximize2, Minimize2, Minus, MoreHorizontal, Plus } from 'lucide-react'
+import { Flame, GripVertical, Maximize2, Minimize2, Minus, MoreHorizontal, Plus } from 'lucide-react'
 import { ColourPicker } from './Design'
 import { padColours, padStyle } from './design'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Filters } from './Filters'
 import { TaskRows, type RowActions } from './TaskRows'
 import { constrain, deskHeight, usePadGesture, useTaskGesture } from './gestures'
-import { emptyFilter, id, taskTree, type Destination, type Pad, type Rect, type State } from './model'
+import { defaultCompletion, emptyFilter, id, taskTree, workspacesFor, type Destination, type Pad, type Rect, type State } from './model'
 
 type DeskProps = {
   state: State; mobile: boolean; setState: (state: State) => void
@@ -25,6 +25,12 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   const name = useRef<HTMLInputElement>(null)
   const fields = useRef(new Map<string, HTMLTextAreaElement>())
   const pending = useRef('')
+  const [now,setNow]=useState(Date.now)
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),60000)
+    return ()=>window.clearInterval(timer)
+  },[])
+  const completion=state.completion||defaultCompletion
   const [width, setWidth] = useState(980)
   const [mobileFilters, setMobileFilters] = useState(false)
   const [dragMode, setDragMode] = useState<'move' | 'link'>('move')
@@ -87,6 +93,14 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     <details className="filter-bar" open={!mobile||mobileFilters} onToggle={event=>{if(mobile)setMobileFilters(event.currentTarget.open)}}>
       <summary>Filters</summary><Filters directory={state.directory} showSearch={false} value={state.filters} update={filters => setState({ ...state, filters })}
         scope={state.scope} onScope={scope => setState({ ...state, scope })}/>
+      <div className="completion-options">
+        <label><input type="checkbox" checked={completion.show}
+          onChange={event=>setState({...state,completion:{...completion,show:event.target.checked}})}/> Show older completed tasks</label>
+        <label>Keep completed visible <select aria-label="Completed visibility interval" value={completion.hours}
+          onChange={event=>setState({...state,completion:{...completion,hours:Number(event.target.value)}})}>
+          <option value={1}>1 hour</option><option value={24}>24 hours (provisional default)</option><option value={168}>7 days</option>
+        </select></label>
+      </div>
     </details>
     <div className="desk-scroll" aria-label="Notebook desk">
       <div className={'desk'+(state.focus?' focused':'')} ref={desk}>
@@ -95,7 +109,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
           if (state.focus && state.focus !== pad.id) return null
           const initial = layoutFor(pad, index, mobile, width)
           const rect = geometry.live?.pad === pad.id ? geometry.live.rect : initial
-          const tree = taskTree(state, pad)
+          const tree = taskTree(state, pad,now)
           const rowActions: RowActions = {
             ...actions,
             child: task => { setChildFor({ ...childFor, [pad.id]: task }); fields.current.get(pad.id)?.focus() },
@@ -131,11 +145,17 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 onClick={() => update(pad,{collapsed:!pad.collapsed},pad.collapsed?'Notepad restored.':'Notepad minimised.')}>{pad.collapsed?<Plus size={16}/>:<Minus size={16}/>}</button>
               <button type="button" className="glyph" aria-label={(state.focus?'Restore desk from ':'Focus ')+pad.name}
                 onClick={() => setState({ ...state, focus: state.focus ? undefined : pad.id })}>{state.focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
+              {pad.urgent&&<span className="chip priority-chip urgent" title="Urgent notebook" aria-label="Urgent notebook"><Flame size={14} aria-hidden="true"/></span>}
               <details className="pad-settings">
                 <summary aria-label={'Notepad options for '+pad.name}><MoreHorizontal size={17} aria-hidden="true"/></summary>
                 <div>
                   <label>How tasks appear<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
-                    <option value="manual">Choose tasks and order</option><option value="automatic">Automatic filters</option></select></label>
+                    <option value="manual">Manual selection</option><option value="automatic">Saved filter</option></select></label>
+                  <p>{pad.mode==='manual'?'Choose existing tasks and their order.':'Tasks appear when they match your saved filters.'}</p>
+                  <label>Workspace for new actions<select value={pad.workspace||''} onChange={event=>update(pad,{workspace:event.target.value||undefined},'Notebook context saved. Existing tasks stay where they are.')}>
+                    <option value="">No explicit workspace</option>{workspacesFor(state.directory).filter(item=>!item.id.startsWith('legacy:')).map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
+                  </select></label>
+                  <label><input type="checkbox" checked={Boolean(pad.urgent)} onChange={event=>update(pad,{urgent:event.target.checked},'Notebook urgency saved. Task priorities are unchanged.')}/> Mark notebook urgent</label>
                   {pad.mode==='automatic'&&<Filters directory={state.directory} value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
                   <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
                     pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>
