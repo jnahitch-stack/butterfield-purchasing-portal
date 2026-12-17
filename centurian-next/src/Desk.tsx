@@ -1,7 +1,7 @@
 import { Flame, GripVertical, Maximize2, Minimize2, Minus, MoreHorizontal, Plus } from 'lucide-react'
 import { ColourPicker } from './Design'
 import { padColours, padStyle } from './design'
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
 import { Filters } from './Filters'
 import { TaskRows, type RowActions } from './TaskRows'
 import { constrain, deskHeight, usePadGesture, useTaskGesture } from './gestures'
@@ -12,6 +12,7 @@ type DeskProps = {
   commit: (state: State, message: string) => void
   capture: (pad: Pad, lines: string[], parent?: string) => { remainder: string; outside?: string } | Promise<{ remainder: string; outside?: string }>
   actions: Omit<RowActions, 'child' | 'drag'>
+  sharing?: (pad:Pad)=>ReactNode
   message: (text: string) => void
 }
 
@@ -20,7 +21,7 @@ export function layoutFor(pad: Pad, index: number, mobile: boolean, width: numbe
   return constrain(existing, width)
 }
 
-export function Desk({ state, mobile, setState, commit, capture, actions, message }: DeskProps) {
+export function Desk({ state, mobile, setState, commit, capture, actions, message, sharing }: DeskProps) {
   const desk = useRef<HTMLDivElement>(null)
   const name = useRef<HTMLInputElement>(null)
   const restoreFocus = useRef<string | undefined>(undefined)
@@ -183,7 +184,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
             }}>
               <button type="button" className="pad-grip" aria-label={'Move notepad '+pad.name} title="Drag or use arrow keys"
                 onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyboardMove(event)}><GripVertical size={19} aria-hidden="true"/></button>
-              <input className="pad-title" key={pad.name} defaultValue={pad.name} maxLength={60} aria-label={'Rename '+pad.name}
+              <input className="pad-title" readOnly={pad.collaborative} key={pad.name} defaultValue={pad.name} maxLength={60} aria-label={'Rename '+pad.name}
                 onBlur={event => { const label=event.currentTarget.value.trim(); if (label && label!==pad.name) update(pad,{name:label},'Notepad renamed.');else event.currentTarget.value=pad.name }}
                 onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();if(event.key==='Escape'){event.currentTarget.value=pad.name;event.currentTarget.blur()}}}/>
               <ColourPicker name={pad.name} colour={pad.colour||'neutral'} change={colour=>update(pad,{colour},'Notepad colour saved.')}/>
@@ -195,9 +196,10 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
               <details className="pad-settings">
                 <summary aria-label={'Notepad options for '+pad.name}><MoreHorizontal size={17} aria-hidden="true"/></summary>
                 <div>
+                  {sharing?.(pad)}
                   {pad.mode==='manual'&&<label>Planning date<input type="date" value={pad.planDate||''}
                     onChange={event=>update(pad,{planDate:event.target.value||undefined},'Planning date saved.')}/></label>}
-                  <label>How tasks appear<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
+                  {!pad.collaborative&&<><label>How tasks appear<select aria-label="Membership" value={pad.mode} onChange={event=>update(pad,{mode:event.target.value as Pad['mode']},'Notepad type saved.')}>
                     <option value="manual">Manual selection</option><option value="automatic">Saved filter</option></select></label>
                   <p>{pad.mode==='manual'?'Choose existing tasks and their order.':'Tasks appear when they match your saved filters.'}</p>
                   <label>Workspace for new actions<select value={pad.workspace||''} onChange={event=>update(pad,{workspace:event.target.value||undefined},'Notebook context saved. Existing tasks stay where they are.')}>
@@ -207,8 +209,9 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                     bind={workspace=>update(pad,{workspace},'Workspace created and notebook context saved.')}/>}
                   <label><input type="checkbox" checked={Boolean(pad.urgent)} onChange={event=>update(pad,{urgent:event.target.checked},'Notebook urgency saved. Task priorities are unchanged.')}/> Mark notebook urgent</label>
                   {pad.mode==='automatic'&&<Filters directory={state.directory} value={pad.filter} update={filter=>update(pad,{filter},'Notepad filters saved.')}/>}
-                  <button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
-                    pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>
+                  </>}
+                  {!pad.collaborative&&<button type="button" onClick={()=>commit({...state,focus:state.focus===pad.id?undefined:state.focus,
+                    pads:state.pads.filter(item=>item.id!==pad.id)},'Notepad removed. Actions retained.')}>Remove notepad</button>}
                 </div>
               </details>
             </header>

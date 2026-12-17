@@ -369,4 +369,24 @@ assert.deepEqual(await snapshotTasks(),beforeNotebooks);
 console.log('NB-01 notebook persistence, permission and rollback regression passed.');
 console.log('Quick Work database regression passed.');
 console.log('Pre-construction data regression passed.');
+
+for(const name of readdirSync(migrations).filter(name=>name>='20261215101500').sort()){
+  await reset();
+  await db.exec(readFileSync(new URL(name,migrations),'utf8'));
+}
+await asUser(member,'member');
+const notebook=uuid(210),collaborative=uuid(211),restricted=uuid(212);
+await db.query("select public.configure_notepad($1,'Regression pad',true,'General','{}','{}')",[notebook]);
+await db.query("select public.write_notepad_task($1,$2,null,'General','Unallocated notebook task')",[collaborative,notebook]);
+await db.query("select public.write_notepad_task($1,$2,null,'General','Private notebook task',true)",[restricted,notebook]);
+await asUser(outsider,'outsider');
+assert.deepEqual(await rows("select id,owner from public.tasks where id in ($1,$2)",[collaborative,restricted]),[{id:collaborative,owner:null}]);
+await asUser(admin,'admin');
+assert.deepEqual(await rows("select id from public.tasks where id=$1",[restricted]),[]);
+await asUser(member,'member');
+await db.query("select public.configure_notepad($1,'Regression pad',false,null,'{}','{}')",[notebook]);
+await asUser(outsider,'outsider');
+assert.deepEqual(await rows("select id from public.tasks where id=$1",[collaborative]),[]);
+await reset();
 await db.close();
+console.log('Collaborative notebook and private task SQL fixture regression passed.');

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 const liveRef = 'qojzhtkqigygwqzatkqc'
 export type StagingConfig = { url: string; publishableKey: string }
 export type TaskRow = {
+  collaborative_notepad?: string | null; notebook_private?: boolean;
   id: string; parent_id: string | null; owner: string | null; created_by: string;
   personnel_id: string | null; description: string; project: string; project_id: string | null;
   department: string; status: string; priority: string; due: string | null;
@@ -11,7 +12,8 @@ export type TaskRow = {
 type ProjectRow = {id: string; customer: string; site: string; reference: string; centurian_spaces: {name: string} | null}
 type PersonRow = {id: string; display_name: string; email: string | null}
 export type RegisterTask = TaskRow & { ownerLabel: string; projectLabel: string }
-export type Register = { email: string; tasks: RegisterTask[]; projects: {id:string;name:string;detail:string}[]; people: {id:string;name:string}[]; departments:string[] }
+export type NotebookRecord = {id:string;owner_id:string;name:string;department:string|null;colleagues:string[];shared:boolean}
+export type Register = { userId:string; notebooks:NotebookRecord[]; email: string; tasks: RegisterTask[]; projects: {id:string;name:string;detail:string}[]; people: {id:string;name:string}[]; departments:string[] }
 
 export function stagingConfig(raw: unknown): StagingConfig {
   if (!raw || typeof raw !== 'object' || !('url' in raw) || !('publishableKey' in raw) ||
@@ -68,20 +70,21 @@ export async function readRegister(db: SupabaseClient,live=false): Promise<Regis
   if(error||!email)throw new Error(live?'Sign in to Centurian to continue.':'Sign in to the staging project to continue.')
   const access=await db.rpc('company_user',{}, {get:true})
   if(access.error||access.data!==true)throw new Error(live?'This account is not active in Centurian.':'This account is not active in Centurian staging.')
-  const [tasks,projects,people,departments]=await Promise.all([
+  const [tasks,projects,people,departments,notebooks]=await Promise.all([
     readAll<TaskRow>((from,to)=>db.from('tasks').select(
-      'id,parent_id,owner,created_by,personnel_id,description,project,project_id,department,status,priority,due,updated_at,completed_at,activity_id,follows_programme,request_type'
+      'id,parent_id,owner,created_by,personnel_id,description,project,project_id,department,status,priority,due,updated_at,completed_at,activity_id,follows_programme,request_type,collaborative_notepad,notebook_private'
     ).eq('private',false).is('archived_at',null).order('id').range(from,to)),
     readAll<ProjectRow>((from,to)=>db.from('beta_projects').select(
       'id,customer,site,reference,centurian_spaces(name)'
     ).order('id').range(from,to)),
     readAll<PersonRow>((from,to)=>db.from('task_personnel').select('id,display_name,email').order('id').range(from,to)),
-    readAll<{name:string}>((from,to)=>db.from('task_departments').select('name').eq('active',true).order('name').range(from,to))
+    readAll<{name:string}>((from,to)=>db.from('task_departments').select('name').eq('active',true).order('name').range(from,to)),
+    readAll<NotebookRecord>((from,to)=>db.from('collaborative_notepads').select('id,owner_id,name,department,colleagues,shared').order('id').range(from,to))
   ])
   const byProject=new Map(projects.map(row=>[row.id,[...new Set([row.customer,row.site,row.centurian_spaces?.name,row.reference].filter(Boolean))].join(' · ')]))
   const byEmail=new Map(people.filter(person=>person.email).map(person=>[person.email!.toLowerCase(),person.display_name]))
   const byPerson=new Map(people.map(person=>[person.id,person.display_name]))
-  return {email,projects:projects.map(project=>({id:project.id,name:byProject.get(project.id)||'Workspace',detail:project.reference})),
+  return {email,userId:data.user.id,notebooks,projects:projects.map(project=>({id:project.id,name:byProject.get(project.id)||'Workspace',detail:project.reference})),
     people:[...new Map(people.filter(person=>!person.email||person.email.toLowerCase()!==email)
       .map(person=>[person.email?.toLowerCase()||'person:'+person.id,{id:person.email?.toLowerCase()||'person:'+person.id,name:person.display_name}])).values()],
     departments:departments.map(department=>department.name),tasks:tasks.map(task=>({...task,

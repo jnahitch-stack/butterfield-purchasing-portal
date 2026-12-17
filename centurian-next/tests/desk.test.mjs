@@ -554,7 +554,7 @@ try {
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
     if(pathname==='/rest/v1/rpc/task_admin')return route.fulfill({headers,json:admin})
-    if(pathname==='/rest/v1/task_members'||pathname==='/rest/v1/task_types')return route.fulfill({headers,json:[]})
+    if(pathname==='/rest/v1/task_members'||pathname==='/rest/v1/task_types'||pathname==='/rest/v1/collaborative_notepads')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
     if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'},{id:'space-two',name:'Other workspace'}]})
     if(pathname==='/rest/v1/centurian_space_tasks')return route.fulfill({headers,json:spaceTasks.map(task_id=>({task_id}))})
