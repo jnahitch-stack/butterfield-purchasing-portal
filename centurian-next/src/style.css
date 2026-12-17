@@ -305,3 +305,5 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .admin-view form,.admin-view fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;padding:.55rem}
 .admin-view fieldset[aria-label="Administration controls"]{display:block}
 .admin-view details{padding:.4rem 0}
+.private-capture{align-self:center;display:flex;align-items:center;gap:.25rem;font-size:.75rem;white-space:nowrap}
+.notebook-sharing form,.notebook-sharing fieldset{display:grid;gap:.35rem}

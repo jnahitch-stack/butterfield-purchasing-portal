@@ -15,7 +15,8 @@ export function NotebookSharing({pad,book,register,save}:{pad:Pad;book?:Notebook
   if(book&&book.owner_id!==register.userId)return <p>Shared notepad</p>
 
   const candidates=register.tasks.filter(task=>pad.references.includes(task.id)&&task.created_by===register.email&&
-    (!task.owner||task.owner===register.email)&&!task.parent_id&&!task.collaborative_notepad&&
+    (!task.owner||task.owner===register.email)&&!task.parent_id&&!task.notebook_private&&
+    (!task.collaborative_notepad||task.collaborative_notepad===book?.id&&!book.shared)&&
     !task.project_id&&['Standalone',''].includes(task.project)&&!register.tasks.some(child=>child.parent_id===task.id))
   return <div className="notebook-sharing">
     <button type="button" onClick={()=>setOpen(value=>!value)} aria-expanded={open}>Sharing settings</button>

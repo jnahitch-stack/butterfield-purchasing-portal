@@ -405,6 +405,7 @@ try{
   })
   await test('Shared notepads enforce canonical task privacy, revocation and attachment access',async()=>{
     const book=randomUUID(),shared=randomUUID(),secret=randomUUID(),child=randomUUID()
+    const legacyAccess=result(await member.client.from('tasks').select('id').eq('id',task),'existing task visibility before notebook changes')
     sql(`update public.task_members set view_departments='{}',edit_departments='{}' where email='${nonmember.email}';`)
     const settings={p_id:book,p_name:'Connected collaborative notebook',p_shared:true,p_department:'General',p_colleagues:[],p_adopt:[]}
     result(await owner.client.rpc('configure_notepad',settings),'share notebook with department')
@@ -422,6 +423,13 @@ try{
     assert.equal(await visible(member,secret),null)
     assert.equal(await visible(member,child),null)
     assert.equal(await visible(nonmember,shared),null)
+    for(const page of [pageA,pageB]){
+      await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work',exact:true}).click()
+      await page.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    }
+    const pad=pageB.getByRole('region',{name:'Connected collaborative notebook',exact:true})
+    await pad.getByRole('button',{name:'Edit Shared action',exact:true}).waitFor()
+    assert.equal(await pad.getByRole('button',{name:'Edit Private action',exact:true}).count(),0)
     assert.equal(await visible(roles.admin,secret),null)
     assert.deepEqual(result(await nonmember.client.from('collaborative_notepads').select('id').eq('id',book),'hide notebook metadata'),[])
     const version=(await visible(member,shared)).updated_at
@@ -430,24 +438,28 @@ try{
     assert.ok((await member.client.rpc('configure_notepad',{...settings,p_shared:false})).error)
     assert.ok((await owner.client.rpc('beta_link_legacy_task',{p_task:shared,p_project:space,p_updated:(await visible(owner,shared)).updated_at})).error)
     const privatePath=secret+'/cn-upload/'+owner.id+'/privacy.txt'
-    result(await owner.client.storage.from('task-evidence').upload(privatePath,new Blob(['private'],{type:'text/plain'})),'upload authorized private evidence')
+    result(await owner.client.storage.from('task-evidence').upload(privatePath,Buffer.from('private')),'upload authorized private evidence')
     assert.ok((await member.client.storage.from('task-evidence').download(privatePath)).error)
-    result(await owner.client.from('centurian_messages').insert({task_id:secret,body:'Private connected discussion'}),'post private task message')
+    result(await owner.client.rpc('send_task_attachments',{p_task:secret,p_submission:randomUUID(),p_body:'Private connected discussion',
+      p_files:[{object_path:privatePath,file_name:'privacy.txt'}],p_reply:null}),'publish private task attachment and discussion')
     assert.deepEqual(result(await member.client.from('centurian_messages').select('id,body').eq('task_id',secret),'hide private discussion'),[])
     const counts=result(await member.client.rpc('task_discussion_summary'),'privacy scoped count')
     assert.equal(counts.some(row=>row.task_id===secret||row.task_id===child),false)
     result(await owner.client.rpc('write_notepad_task',{p_id:secret,p_version:(await visible(owner,secret)).updated_at,
       p_changes:{owner:member.email}}),'explicitly authorize assignee')
     assert.equal((await visible(member,secret)).id,secret)
+    result(await member.client.storage.from('task-evidence').download(privatePath),'explicit assignee can download published evidence')
     assert.equal(await visible(member,child),null)
     result(await owner.client.rpc('configure_notepad',{...settings,p_department:null,p_shared:false}),'revoke department access')
     assert.equal(await visible(member,shared),null)
+    await pageB.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    await pad.waitFor({state:'hidden'})
     assert.equal((await visible(member,secret)).id,secret)
     result(await owner.client.rpc('write_notepad_task',{p_id:secret,p_version:(await visible(owner,secret)).updated_at,
       p_changes:{owner:null}}),'revoke personal access')
     assert.equal(await visible(member,secret),null)
     assert.ok((await member.client.storage.from('task-evidence').download(privatePath)).error)
-    assert.equal((await visible(member,task)).id,task,'existing project membership still permits expected task access')
+    assert.deepEqual(result(await member.client.from('tasks').select('id').eq('id',task),'existing task visibility after notebook changes'),legacyAccess)
     sql(`update public.task_members set view_departments=array['General'],edit_departments=array['General'] where email='${nonmember.email}';`)
   })
   await test('Inbox renders notifications beyond the first REST page',async()=>{

@@ -19,7 +19,10 @@ function layoutKey(project:string,email:string){return 'centurian-next-stage-lay
 function readLayout(key:string):Pad[]{
   try{
     const value:unknown=JSON.parse(localStorage.getItem(key)||'null')
-    if(Array.isArray(value)&&value.every(pad=>pad&&typeof pad.id==='string'&&pad.desktop&&Array.isArray(pad.references)))return value
+    if(Array.isArray(value)&&value.every(pad=>pad&&typeof pad.id==='string'&&pad.desktop&&Array.isArray(pad.references)))return value.map((pad:Pad)=>{
+      const previous=pad.filter.department.toLowerCase()
+      return ['estimating','procurement','purchasing'].includes(previous)?{...pad,filter:{...pad.filter,department:'Commercial'}}:pad
+    })
   }catch{/* The task register does not depend on browser layout data. */}
   return [standardPad]
 }
@@ -113,14 +116,14 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   useEffect(()=>{
     try{localStorage.setItem(key,JSON.stringify(pads))}catch{/* Task writes are independent of layout persistence. */}
   },[key,pads])
-  const legacyWorkspaces=new Map(register.tasks.filter(row=>!row.project_id&&row.project.trim())
+  const legacyWorkspaces=new Map(register.tasks.filter(row=>!row.collaborative_notepad&&!row.project_id&&row.project.trim())
     .map(row=>['legacy:'+row.project,{id:'legacy:'+row.project,name:row.projectLabel,detail:'Existing job'}]))
   const projectForCapture=(workspace:string)=>register.projects.some(project=>project.id===workspace)?workspace:null
   const tasks=Object.fromEntries(register.tasks.map(row=>[row.id,{
     id:row.id,text:row.description,owner:row.owner?.toLowerCase()===register.email?'Me':row.owner?.toLowerCase()||
       (row.personnel_id?'person:'+row.personnel_id:'Unallocated'),
     requester:row.created_by.toLowerCase()===register.email?'Me':row.created_by,department:row.department,
-    workspace:row.project_id||(row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',completedAt:row.completed_at||undefined,rawStatus:row.status,
+    workspace:row.project_id||(!row.collaborative_notepad&&row.project.trim()?'legacy:'+row.project:''),due:row.due||'',done:row.status==='Complete',completedAt:row.completed_at||undefined,rawStatus:row.status,
     priority:(['Normal','Low','High','Urgent'] as const).find(value=>value===row.priority)||'Normal',
     parent:row.parent_id||undefined,programme:row.follows_programme,discussion:[],unreadDiscussion:unreadTasks.includes(row.id),messageCount:counts[row.id]?.messages,fileCount:counts[row.id]?.files
   } satisfies Task]))
@@ -160,7 +163,10 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     if(!row||row.parent_id===(parent||null))return
     write.current=true
     try{
-      await updateRegisteredTask(db,row,{parent_id:parent||null})
+      if(row.collaborative_notepad){
+        const {error}=await db.rpc('write_notepad_task',{p_id:row.id,p_version:row.updated_at,p_changes:{parent_id:parent||null}})
+        if(error)throw new Error(error.message)
+      }else await updateRegisteredTask(db,row,{parent_id:parent||null})
       if(promotePad)setPads(current=>current.map(pad=>pad.id===promotePad&&pad.mode==='manual'?
         {...pad,references:[...new Set([...pad.references,taskId])]}:pad))
       if(await refreshAfterWrite())notice(parent?'Task moved under its new master.':'Task detached from its master.')
@@ -205,7 +211,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     }catch(error){notice(error instanceof Error?error.message:'Could not save the task.')}
     finally{write.current=false}
   }
-  async function capture(pad:Pad,lines:string[],parent?:string,spaceTask?:{space:string;message?:string}){
+  async function capture(pad:Pad,lines:string[],parent?:string,spaceTask?:{space:string;message?:string},privateTask=false){
     const text=lines.map(line=>line.trim()).filter(Boolean)
     if(!text.length)return {remainder:''}
     if(write.current){notice('Another change is being saved. Please retry.');return {remainder:text.join('\n')}}
@@ -235,7 +241,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
           const book=tasks[parent||'']?register.tasks.find(row=>row.id===parent)?.collaborative_notepad:books.get(pad.id)?.id
           if(book){
             const {error}=await db.rpc('write_notepad_task',{p_id:token,p_book:book,p_parent:parent||null,
-              p_department:department,p_description:line})
+              p_department:department,p_description:line,p_private:privateTask})
             if(error)throw new Error(error.message)
           }else await captureRegisteredTask(db,{id:token,description:line,owner:register.email,department,
             parent,project:projectForCapture(binding||(pad.mode==='automatic'?pad.filter.workspace:''))})
@@ -257,7 +263,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
     setSearch={search=>setFilters(current=>({...current,search}))}
     searchResults={[
       ...findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>showTask(task.id,'details')})),
-      ...matches.map(match=>({id:match.key,label:match.label,open:()=>{
+      ...matches.filter(match=>!match.task||tasks[match.task]).map(match=>({id:match.key,label:match.label,open:()=>{
         if(match.task)setPanel(match.file?'files':'discussion')
         navigate(match.space?'Workspaces':route.view,{space:match.space||route.space,task:match.task,message:match.message,file:match.file})
         setFilters(current=>({...current,search:''}))
@@ -284,7 +290,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
       capture={async(text,workspace,parent)=>(await capture({id:'meeting:'+workspace,mode:'automatic',workspace,filter:emptyFilter()} as Pad,[text],parent)).remainder}/></div>
     <div hidden={route.view!=='My Work'} className="desk-view">
 <Desk state={state} mobile={mobile} setState={storeLayout} commit={(next,text)=>{editReferences(next);notice(text)}}
-      capture={capture} message={notice} sharing={pad=>pad.mode==='manual'&&<NotebookSharing key={pad.id} pad={pad} book={books.get(pad.id)}
+      capture={(pad,lines,parent,privateTask)=>capture(pad,lines,parent,undefined,privateTask)} message={notice} sharing={pad=>pad.mode==='manual'&&<NotebookSharing key={pad.id} pad={pad} book={books.get(pad.id)}
         register={register} save={async settings=>{
           const {error}=await db.rpc('configure_notepad',{p_id:pad.id,p_name:settings.name,p_shared:settings.shared,
             p_department:settings.department,p_colleagues:settings.colleagues,p_adopt:settings.adopt})

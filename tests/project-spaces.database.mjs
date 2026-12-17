@@ -370,11 +370,16 @@ console.log('NB-01 notebook persistence, permission and rollback regression pass
 console.log('Quick Work database regression passed.');
 console.log('Pre-construction data regression passed.');
 
+await reset();
+await db.exec("alter table auth.users add column email text; update auth.users set email='member@butterfieldsigns.co.uk' where id='"+member+"';");
+await db.exec("insert into public.task_departments(name) values ('Estimating'),('Procurement'),('Purchasing') on conflict do nothing");
+await db.query("update public.task_members set view_departments=array['General','Estimating','Procurement'] where email=$1",[email('member')]);
 for(const name of readdirSync(migrations).filter(name=>name>='20261215101500').sort()){
   await reset();
   await db.exec(readFileSync(new URL(name,migrations),'utf8'));
 }
 await asUser(member,'member');
+assert.deepEqual(await rows('select view_departments from public.task_members where email=$1',[email('member')]),[{view_departments:['Commercial','General']}]);
 const notebook=uuid(210),collaborative=uuid(211),restricted=uuid(212);
 await db.query("select public.configure_notepad($1,'Regression pad',true,'General','{}','{}')",[notebook]);
 await db.query("select public.write_notepad_task($1,$2,null,'General','Unallocated notebook task')",[collaborative,notebook]);

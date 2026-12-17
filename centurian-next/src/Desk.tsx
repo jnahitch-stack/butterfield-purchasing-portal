@@ -10,7 +10,7 @@ import { defaultCompletion, emptyFilter, id, status, taskTree, today, workspaces
 type DeskProps = {
   state: State; mobile: boolean; setState: (state: State) => void
   commit: (state: State, message: string) => void
-  capture: (pad: Pad, lines: string[], parent?: string) => { remainder: string; outside?: string } | Promise<{ remainder: string; outside?: string }>
+  capture: (pad: Pad, lines: string[], parent?: string, privateTask?:boolean) => { remainder: string; outside?: string } | Promise<{ remainder: string; outside?: string }>
   actions: Omit<RowActions, 'child' | 'drag'>
   sharing?: (pad:Pad)=>ReactNode
   message: (text: string) => void
@@ -37,6 +37,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   const [mobileFilters, setMobileFilters] = useState(false)
   const [dragMode, setDragMode] = useState<'move' | 'link'>('move')
   const [childFor, setChildFor] = useState<Record<string, string>>({})
+  const [privateDrafts,setPrivateDrafts]=useState<Record<string,boolean>>({})
   const [saving, setSaving] = useState<string>()
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [savedOutside, setSavedOutside] = useState<Record<string,string|undefined>>({})
@@ -97,7 +98,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 if(saving)return
                 setSaving(pad.id)
                 try{
-                const {remainder,outside}=await capture(pad,(drafts[draftKey]||'').split(/\r?\n/),parent)
+                const {remainder,outside}=await capture(pad,(drafts[draftKey]||'').split(/\r?\n/),parent,privateDrafts[draftKey])
                 setSavedOutside({...savedOutside,[pad.id]:outside})
                 setDrafts(current=>({...current,[draftKey]:remainder}))
                 if(!remainder)setChildFor({...childFor,[pad.id]:''})
@@ -113,6 +114,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                   onKeyDown={event=>{
                     if(event.key==='Escape'&&parent&&!(drafts[draftKey]||'').trim()){event.stopPropagation();setChildFor(current=>({...current,[pad.id]:''}));return}
                     if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/>
+                {pad.collaborative&&<label className="private-capture"><input type="checkbox" checked={Boolean(privateDrafts[draftKey])}
+                  onChange={event=>setPrivateDrafts(current=>({...current,[draftKey]:event.target.checked}))}/> Private</label>}
                 <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
               </form>
   }

@@ -50,7 +50,7 @@ returns boolean language sql stable security definer set search_path='' as $$
   select count(*)>0 and coalesce(bool_and(
     chain.archived_at is null and
     case when chain.notebook_private then viewer in (chain.created_by,coalesce(chain.owner,''))
-      else exists(select 1 from auth.users u where u.id=b.owner_id and (lower(u.email)=viewer or (u.id=auth.uid() and viewer=public.company_email())))
+      else exists(select 1 from auth.users u where u.id=b.owner_id and lower(u.email)=viewer)
         or (b.shared and (viewer=any(b.colleagues) or exists(
           select 1 from public.task_members m where m.active and m.email=viewer
             and b.department=any(m.view_departments||m.edit_departments)
@@ -86,6 +86,41 @@ create policy notepad_message_task on public.centurian_messages as restrictive f
 create policy notepad_workspace_link on public.centurian_space_tasks as restrictive for insert to authenticated
   with check (exists(select 1 from public.tasks t where t.id=task_id and t.collaborative_notepad is null));
 
+create or replace function centurian_internal.guard_task_parent()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare target public.tasks%rowtype;
+begin
+  if new.parent_id is not distinct from old.parent_id then return new; end if;
+  perform pg_advisory_xact_lock(15122026);
+  if old.archived_at is not null or old.status = 'Cancelled' or old.request_type <> 'Task'
+    or not public.company_user() or (old.project_id is not null and not centurian_internal.beta_access(old.project_id))
+    or not public.member_permission('subtasks') then
+    raise exception 'Task hierarchy editing is unavailable';
+  end if;
+  if new.parent_id is null then return new; end if;
+  select * into target from public.tasks where id=new.parent_id;
+  if not found or target.project_id is distinct from old.project_id
+    or target.private is distinct from old.private
+    or target.activity_id is distinct from old.activity_id
+    or target.follows_programme is distinct from old.follows_programme
+    or (old.project_id is null and target.project is distinct from old.project)
+    or target.archived_at is not null or target.status in ('Complete','Cancelled') or target.request_type <> 'Task'
+    or (not public.task_admin() and (target.private or target.owner is distinct from public.company_email())
+      and not coalesce(current_setting('centurian.notepad_write',true)='on' and old.collaborative_notepad is not null
+        and target.collaborative_notepad=old.collaborative_notepad and centurian_internal.notebook_task_visible(target.id),false)) then
+    raise exception 'Choose an editable master in the same project and programme context';
+  end if;
+  if exists(
+    with recursive ancestors(id,parent_id) as (
+      select target.id,target.parent_id
+      union
+      select t.id,t.parent_id from public.tasks t join ancestors a on t.id=a.parent_id
+    ) select 1 from ancestors where id=old.id
+  ) then raise exception 'A task cannot be nested beneath itself or its descendants'; end if;
+  return new;
+end;
+$$;
+
 create function centurian_internal.guard_notebook_tree()
 returns trigger language plpgsql security definer set search_path='' as $$
 declare parent_book uuid;
@@ -114,6 +149,7 @@ returns void language plpgsql security definer set search_path='' as $$
 declare book public.collaborative_notepads%rowtype; adopted uuid; caller text:=public.company_email();
 begin
   if not public.company_user() or p_id is null or p_shared is null then raise exception 'Notebook unavailable'; end if;
+  if not p_shared and coalesce(cardinality(p_adopt),0)>0 then raise exception 'Select a shared notebook first'; end if;
   if p_department is not null and not exists(select 1 from public.task_departments d where d.name=p_department and d.active)
     then raise exception 'Choose an active department'; end if;
   if p_department is not null and not (public.task_admin() or public.member_permission('view_department',p_department)
@@ -127,7 +163,20 @@ begin
   update public.collaborative_notepads set name=trim(p_name),shared=p_shared,
     department=case when p_shared then p_department end,
     colleagues=case when p_shared then coalesce(p_colleagues,'{}') else '{}' end where id=p_id;
+  if p_shared and not book.shared then
+    -- Publishing a formerly private pad requires explicit task selection.
+    -- Existing task-level overrides stay private even if the caller includes them.
+    update public.tasks t set notebook_private=true where t.collaborative_notepad=p_id
+      and not t.notebook_private and not (
+        t.created_by=caller and t.id=any(coalesce(p_adopt,'{}')) and t.parent_id is null
+        and not exists(select 1 from public.tasks c where c.parent_id=t.id)
+      );
+  end if;
   foreach adopted in array coalesce(p_adopt,'{}') loop
+    if exists(select 1 from public.tasks t where t.id=adopted and t.collaborative_notepad=p_id
+      and t.created_by=caller and not t.notebook_private and t.parent_id is null) then
+      continue;
+    end if;
     update public.tasks t set collaborative_notepad=p_id
     where t.id=adopted and t.created_by=caller and (t.owner=caller or t.owner is null)
       and t.collaborative_notepad is null and t.project_id is null and t.activity_id is null and t.project in ('','Standalone')
@@ -156,7 +205,7 @@ begin
     if existing.updated_at is distinct from p_version or existing.status='Cancelled' then raise exception 'Refresh this task before retrying'; end if;
     -- Explicit access changes belong to the creator, never the pad owner or administrator by default.
     if (p_changes ? 'private' or p_changes ? 'owner') and existing.created_by<>caller then raise exception 'Only the task creator can change task access'; end if;
-    if p_changes-'description'-'status'-'due'-'priority'-'owner'-'private'<>'{}'::jsonb then raise exception 'Unsupported task change'; end if;
+    if p_changes-'description'-'status'-'due'-'priority'-'owner'-'private'-'parent_id'<>'{}'::jsonb then raise exception 'Unsupported task change'; end if;
     if p_changes ? 'status' and (p_changes->>'status' not in ('To do','Complete') or
       (p_changes->>'status'='Complete' and not public.member_permission('complete'))) then raise exception 'Completion permission required'; end if;
     assignee:=case when p_changes ? 'owner' then p_changes->>'owner' else existing.owner end;
@@ -165,12 +214,25 @@ begin
     ) then raise exception 'Choose an active employee'; end if;
     if p_changes ? 'description' and coalesce(length(trim(p_changes->>'description')),0) not between 1 and 4000
       then raise exception 'Enter a task of up to 4,000 characters'; end if;
+    if p_changes ? 'parent_id' then
+      if existing.created_by<>caller or not public.member_permission('subtasks') then
+        raise exception 'Only the task creator can change its master';
+      end if;
+      if exists(with recursive ancestors as (
+        select id,parent_id,notebook_private from public.tasks where id=existing.parent_id
+        union
+        select t.id,t.parent_id,t.notebook_private from public.tasks t join ancestors a on t.id=a.parent_id
+      ) select 1 from ancestors where notebook_private) then
+        raise exception 'An action cannot move out from under a private master';
+      end if;
+    end if;
     perform set_config('centurian.notepad_write','on',true);
     update public.tasks set
       description=coalesce(trim(p_changes->>'description'),description),
       status=coalesce(p_changes->>'status',status),
       due=case when p_changes ? 'due' then (p_changes->>'due')::date else due end,
       priority=coalesce(p_changes->>'priority',priority),
+      parent_id=case when p_changes ? 'parent_id' then (p_changes->>'parent_id')::uuid else parent_id end,
       owner=assignee, notebook_private=coalesce((p_changes->>'private')::boolean,notebook_private)
     where id=p_id;
     perform set_config('centurian.notepad_write','off',true);

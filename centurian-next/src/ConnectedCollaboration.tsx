@@ -568,7 +568,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
   const [replyDrafts,setReplyDrafts]=useState<Record<string,string>>({})
   const replySubmission=useRef<{message:string;body:string;id:string}|undefined>(undefined)
   const [snoozes,setSnoozes]=useState<Record<string,string>>({})
-  const activeItem=items.find(item=>item.kind+item.id===selection)
+  const activeItem=items.find(item=>item.kind+item.id===selection&&(!item.task||taskLabels.has(item.task)))
   const [error,setError]=useState(false)
   const [saving,setSaving]=useState('')
   const [revision,setRevision]=useState(0)
@@ -644,7 +644,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
     return ()=>{active=false}
   },[db,email,revision,refreshRevision,readingRevision])
   useEffect(()=>{
-    onUnread(items.filter(item=>!item.read_at).length)
+    onUnread(items.filter(item=>!item.read_at&&(!item.task||taskLabels.has(item.task))).length)
   },[items,taskLabels,onUnread])
   async function markRead(item:Notification,read=true){
     setSaving(item.id)
@@ -693,7 +693,7 @@ export function ConnectedInbox({db,email,taskLabels,openTask,openMessage,onUnrea
     if(item.space)openMessage(item.space,item.target)
     else openTask(item.task||item.target,item.task?item.target:undefined)
   }
-  const displayed=items.filter(item=>(!unreadOnly||!item.read_at)&&
+  const displayed=items.filter(item=>(!item.task||taskLabels.has(item.task))&&(!unreadOnly||!item.read_at)&&
     (!filter||(filter==='Allocation'?item.kind==='Allocation':filter==='Mentions'&&item.kind!=='Allocation'))&&
     (!snoozes[item.kind+item.id]||Date.parse(snoozes[item.kind+item.id])<=Date.now()))
   const requests=Object.values(state.tasks).filter(task=>task.requester==='Me'&&task.owner!=='Me')
