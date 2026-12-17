@@ -67,6 +67,7 @@ function hit(x: number, y: number): Hover | undefined {
   if (!element || !pad) return
   const rect = element.getBoundingClientRect()
   const task = element.dataset.dropTask
+  if(element.dataset.dropPromote)return {destination:{pad,promote:true},marker:{x:rect.left,y:rect.top,w:rect.width,h:rect.height}}
   if (element.dataset.dropParent) return { destination: { pad, parent: element.dataset.dropParent },
     marker: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } }
   const after = y > rect.top + rect.height / 2

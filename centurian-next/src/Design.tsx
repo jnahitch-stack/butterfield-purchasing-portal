@@ -57,18 +57,20 @@ export function Popover({ label, className='chip', trigger, children, wide=false
   </>
 }
 
-export function ChipPicker<T extends string>({ label, trigger, options, value, placeholder, change }: {
+export function ChipPicker<T extends string>({ label, trigger, options, value, placeholder, change, create }: {
   label:string; trigger:ReactNode; options:{value:T; name:string; detail?:string; avatar?:boolean}[];
-  value:T; placeholder:string; change:(value:T)=>void
+  value:T; placeholder:string; change:(value:T)=>void; create?:(label:string)=>Promise<void>
 }) {
   return <Popover label={label} trigger={trigger}>{close=><PickerOptions options={options} value={value} placeholder={placeholder}
-    choose={option=>{change(option);close()}}/>}</Popover>
+    create={create?async label=>{await create(label);close()}:undefined} choose={option=>{change(option);close()}}/>}</Popover>
 }
 
-function PickerOptions<T extends string>({ options,value,placeholder,choose }:{
-  options:{ value:T; name:string; detail?:string; avatar?:boolean }[];value:T;placeholder:string;choose:(value:T)=>void
+function PickerOptions<T extends string>({ options,value,placeholder,choose,create }:{
+  options:{ value:T; name:string; detail?:string; avatar?:boolean }[];value:T;placeholder:string;choose:(value:T)=>void;create?:(label:string)=>Promise<void>
 }) {
   const [query,setQuery]=useState('')
+  const [creating,setCreating]=useState(false)
+  const [error,setError]=useState('')
   const shown=options.filter(option=>[option.name,option.detail||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   return <div className="picker-list">
     <input aria-label={placeholder} placeholder={placeholder} type="search" value={query} onChange={event=>setQuery(event.target.value)}
@@ -78,6 +80,11 @@ function PickerOptions<T extends string>({ options,value,placeholder,choose }:{
       {option.avatar&&<Avatar name={option.name}/>}<span>{option.name}{option.detail&&<small>{option.detail}</small>}</span>
       {option.value===value&&<Check size={15} aria-hidden="true"/>}
     </button>)}
+    {create&&query.trim()&&!options.some(option=>option.name.toLowerCase()===query.trim().toLowerCase())&&<button type="button" disabled={creating} onClick={async()=>{
+      setCreating(true);setError('')
+      try{await create(query.trim())}catch(reason){setError(reason instanceof Error?reason.message:'Workspace could not be created.')}finally{setCreating(false)}
+    }}>Create workspace “{query.trim()}”</button>}
+    {error&&<p role="alert">{error}</p>}
     {!shown.length&&<span className="quiet-copy">No matches</span>}
   </div>
 }

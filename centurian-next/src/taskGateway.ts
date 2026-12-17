@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Priority } from './design'
 import type { RegisterTask } from './stagingService'
 
-type TaskEdit = { description?:string; status?:'To do'|'Complete'; due?:string|null; priority?:Priority;
-  owner?:string|null; personnel_id?:null }
+type TaskEdit = { description?:string; status?:'To do'|'Complete'; due?:string|null; priority?:Priority; department?:string;
+  owner?:string|null; personnel_id?:string|null; parent_id?:string|null }
 
 export async function updateRegisteredTask(db:SupabaseClient,task:RegisterTask,changes:TaskEdit) {
   if(changes.due!==undefined&&task.follows_programme)throw new Error('The programme controls this deadline.')
@@ -28,4 +28,16 @@ export async function attachRegisteredTask(db:SupabaseClient,task:RegisterTask,w
   if(task.project_id||task.parent_id||!workspace)throw new Error('Use this action to link an unlinked master or standalone task.')
   const result=await db.rpc('beta_link_legacy_task',{p_task:task.id,p_project:workspace,p_updated:task.updated_at})
   if(result.error)throw new Error(result.error.message)
+}
+
+export async function captureSpaceTask(db:SupabaseClient,input:{
+  submission:string;space:string;description:string;department:string;parent?:string;message?:string
+}){
+  const result=await db.rpc('centurian_create_space_task',{
+    p_space:input.space,p_submission:input.submission,p_description:input.description,p_department:input.department,
+    p_priority:'Normal',p_start:null,p_due:null,p_parent:input.parent||null,p_message:input.message||null,p_owner:null,p_personnel:null
+  })
+  if(result.error)throw new Error(result.error.message)
+  if(typeof result.data!=='string'||!result.data)throw new Error('Task creation could not be confirmed. Retry this action.')
+  return result.data
 }

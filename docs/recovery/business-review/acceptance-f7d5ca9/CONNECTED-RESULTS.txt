@@ -1,0 +1,19 @@
+Source: f7d5ca9eeeadcf1e0ea18d386a77360cd9151f40
+Workflow: https://github.com/jnahitch-stack/butterfield-purchasing-portal/actions/runs/49511155090
+Job: 152425929601
+Conclusion: success
+Sanitized job excerpt:
+PASS: real local services, application baseline and repository migrations started
+✔ anonymous task denial and owner writes through real RPC and Storage (170.010903ms)
+✔ second session discovers the newly created canonical task without manual refresh (133.053691ms)
+✔ revocation denies task and file access and clears drawer, draft and preview (689.218871ms)
+✔ connected personal notebook context captures with the same workspace without moving existing tasks (445.339546ms)
+✔ completion visibility ages the real completion timestamp without losing history (340.186231ms)
+✔ inline workspace creation deduplicates and hierarchy changes are versioned and audited (839.980752ms)
+✔ project and team views edit the same task and task discussion reaches authorized recipients once (2064.72939ms)
+✔ requests and discussion files retain task identity and enforce recipient and storage boundaries (285.068893ms)
+✔ Inbox renders notifications beyond the first REST page (211.457355ms)
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ skipped 0

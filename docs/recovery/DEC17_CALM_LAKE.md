@@ -1,0 +1,19 @@
+# 17 December Calm Lake release preparation
+
+The candidate continues from `cf19fb3` with the D04 administration and D06 bottom tabs retained. The only deployment path remains the existing Calm Lake Cloudflare Worker connected to `main`. Development uses draft PR #24. No live migration or deployment is authorised by this record.
+
+## Migration order and impact
+
+1. `20261217081042_collaborative_notepads.sql` adds a notebook catalogue and two task columns. Existing task rows retain their identity and existing visibility. Notebook task reads and writes use explicit audience checks, including the ancestor chain. Existing task-linked records continue to rely on task visibility. Existing project-linked work keeps its project permissions.
+2. `20261217081219_commercial_consolidation.sql` maps tasks, member department grants and notebook department values from Estimating, Procurement and Purchasing to Commercial. Original catalogue entries become inactive. Routing rows for formal estimating and procurement remain available to RFQ/RFP, and task types, task assignees, project memberships and account state retain their existing values. The department edit applies to archived tasks too. The migration disables and re-enables only the task edit guard inside its transaction.
+
+Existing local notepads remain personal. Sharing a manual notepad makes the selected standalone tasks available by their existing IDs. Project-linked tasks and existing task trees stay under their current permissions. Personal links and pad layout are browser preferences. A managed notebook task cannot be attached to a workspace. Explicitly assigned private tasks retain the creator and assignee as their audience, subject to any tighter ancestor access. Department access comes from a member's recorded department allocations. Admin status alone grants no private notebook task access.
+
+## Approved release procedure
+
+1. Record the reviewed build SHA and both migration file SHA-256 sums. Verify the current `main` head, the connected-test evidence for the exact source SHA, and the two expected pending migration entries against the live migration ledger.
+2. After explicit cutover approval and operational write pause, capture the current Worker version and `main` SHA. Export a targeted recovery manifest covering task IDs and departments, member department arrays, catalogue and routing state, existing notebook IDs and department values. Record counts and keys for users, Maths Club task trees, memberships and Storage metadata. Keep these exports private.
+3. Apply the two checksummed migrations in order using the existing authorised SQL integration on Calm Lake. Record both migration receipts and verify recovered manifests against the expected department mapping. Verify fresh authorised and denied queries with existing accounts. A difference outside the expected mapping stops cutover.
+4. Package the reviewed source using locked dependencies and `npm --prefix centurian-next run build:calm-lake`. In an isolated release checkout based on current `main`, promote only the generated `centurian/release/` assets. Preserve the existing public configuration exactly. After authorisation use the established GitHub-triggered Workers Build on `main`. Verify the Worker served hashes, session login, Maths Club task access, shared pad capture, private-task access and department filters before ending the pause.
+
+For an application rollback, restore the recorded Worker asset version using Cloudflare deployment history or revert the asset-only promotion on `main`. Leave the privacy policies installed to protect any notebook tasks created during use. If database recovery is required, pause writes and reconcile the targeted export against post-cutover writes before any inverse operation. Reintroducing legacy grants or removing privacy policies while collaborative records exist could disclose data and requires separate review.
