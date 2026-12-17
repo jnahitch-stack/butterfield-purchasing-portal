@@ -1,0 +1,22 @@
+✔ anonymous task denial and owner writes through real RPC and Storage (866.941279ms)
+✔ second session discovers the newly created canonical task without manual refresh (1231.076513ms)
+✔ revocation denies task and file access and clears drawer, draft and preview (3911.343602ms)
+✔ connected personal notebook context captures with the same workspace without moving existing tasks (1749.855234ms)
+✔ completion visibility ages the real completion timestamp without losing history (1558.083929ms)
+✔ inline workspace creation deduplicates and hierarchy changes are versioned and audited (3222.887325ms)
+✔ project and team views edit the same task and task discussion reaches authorized recipients once (12207.256591ms)
+✔ requests and discussion files retain task identity and enforce recipient and storage boundaries (922.238717ms)
+✔ shared meeting records retain canonical links and respect workspace permissions (161.487434ms)
+✔ Shared notepads enforce canonical task privacy, revocation and attachment access (4119.632566ms)
+✔ B01 populated private pad shares only selected actions through the browser and survives reload (23108.618094ms)
+✔ Manager mapping, personal tabs, department totals, allocation and revocation (4869.213956ms)
+✔ Browser creates a multi-department shared pad and expands to all active business users (6291.444582ms)
+✔ Inbox renders notifications beyond the first REST page (1784.460204ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 66311.133972

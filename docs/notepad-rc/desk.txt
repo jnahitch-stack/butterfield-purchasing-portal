@@ -1,3 +1,4 @@
+
 > centurian-next@0.1.0 test
 > npm run build && node --test tests/*.test.mjs
 
@@ -11,28 +12,28 @@ transforming...
 rendering chunks...
 computing gzip size...
 dist/index.html                    0.40 kB │ gzip:  0.27 kB
-dist/assets/index-Cc9T5OkQ.css    26.10 kB │ gzip:  6.22 kB
-dist/assets/Staging-B7MRPdee.js  217.52 kB │ gzip: 59.51 kB
-dist/assets/index-4QBwFWQr.js    307.17 kB │ gzip: 96.20 kB
-✓ built in 5.11s
-✔ notebook context and urgency are local and completed visibility retains task records (2991.814277ms)
-✔ dated daily plan links three masters, reorders independently and moves the original subtree reference (3083.531693ms)
-✔ master drag preserves its subtree and an empty row editor creates nothing (2306.218918ms)
-✔ review menus dismiss without clearing child entry and search retains workspace context (2084.473489ms)
+dist/assets/index-mQZyp4R3.css    26.45 kB │ gzip:  6.26 kB
+dist/assets/Staging-DjRgy6ry.js  217.52 kB │ gzip: 59.51 kB
+dist/assets/index-6iS8YRzn.js    307.17 kB │ gzip: 96.20 kB
+✓ built in 3.80s
+✔ notebook context and urgency are local and completed visibility retains task records (3724.918395ms)
+✔ dated daily plan links three masters, reorders independently and moves the original subtree reference (6423.669272ms)
+✔ master drag preserves its subtree and an empty row editor creates nothing (2905.047787ms)
+✔ review menus dismiss without clearing child entry and search retains workspace context (4984.867872ms)
 ▶ desk, direct manipulation, canonical updates and context
-  ✔ pointer movement and continuous resizing persist on reload (2791.794157ms)
-  ✔ inline creation, repeated capture, multiline paste and rename (1122.538945ms)
-  ✔ real reorder, cancellation, cross-pad move, link and undo (2188.808326ms)
-  ✔ pointer nesting, cycle rejection, keyboard outdent and inline child capture (1850.305211ms)
-  ✔ one task updates across notebooks and workspace; filtering retains master (2148.859467ms)
-  ✔ automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox (3299.058477ms)
-✔ desk, direct manipulation, canonical updates and context (14020.221909ms)
-✔ mobile touch move, resize and task reorder plus keyboard resize (4140.781783ms)
-✔ keyboard link, reference removal and pointer autoscroll (3403.080719ms)
-✔ CN-02 palettes persist independently and semantic task styles stay readable (22742.525862ms)
-✔ CN-02 mobile focused layout at 390 and 320 pixels (5086.600615ms)
-✔ staging register is read-only and connected desk edits canonical tasks (40246.981954ms)
-✔ staging adapter blocks the live project before sign-in or any outbound request (1147.462018ms)
+  ✔ pointer movement and continuous resizing persist on reload (9701.78086ms)
+  ✔ inline creation, repeated capture, multiline paste and rename (2211.077214ms)
+  ✔ real reorder, cancellation, cross-pad move, link and undo (4410.381774ms)
+  ✔ pointer nesting, cycle rejection, keyboard outdent and inline child capture (4559.846651ms)
+  ✔ one task updates across notebooks and workspace; filtering retains master (4416.558506ms)
+  ✔ automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox (4494.617799ms)
+✔ desk, direct manipulation, canonical updates and context (30925.581257ms)
+✔ mobile touch move, resize and task reorder plus keyboard resize (3755.073478ms)
+✔ keyboard link, reference removal and pointer autoscroll (5694.042507ms)
+✔ CN-02 palettes persist independently and semantic task styles stay readable (12098.374093ms)
+✔ CN-02 mobile focused layout at 390 and 320 pixels (2939.498949ms)
+✔ staging register is read-only and connected desk edits canonical tasks (23426.700945ms)
+✔ staging adapter blocks the live project before sign-in or any outbound request (1920.806817ms)
 ℹ tests 17
 ℹ suites 0
 ℹ pass 17
@@ -40,4 +41,4 @@ dist/assets/index-4QBwFWQr.js    307.17 kB │ gzip: 96.20 kB
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 102901.495603
+ℹ duration_ms 100410.726127

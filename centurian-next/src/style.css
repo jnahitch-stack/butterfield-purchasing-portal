@@ -311,3 +311,8 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .desk-view>.notebook-sharing form{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}
 .desk-view>.notebook-sharing label{font-size:12px}
 .pad-settings:has(.notebook-sharing)>div{max-height:min(55vh,360px);overflow:auto}
+.desk-view>.filters{padding:var(--space-1) var(--space-5);background:var(--surface)}
+.desk-view>.filters>label{max-width:min(18rem,100%)}
+.desk-view>.filters summary{cursor:pointer}
+.desk-view .completion-options{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2)}
+@media(max-width:680px){.desk-view>.filters{padding-inline:var(--space-2)}}
