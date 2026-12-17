@@ -565,7 +565,11 @@ try{
   })
   await test('Manager mapping, personal tabs, department totals, allocation and revocation',async()=>{
     const book=randomUUID(),entry=randomUUID(),hidden=randomUUID()
-    sql(`insert into centurian_internal.reporting values ('${owner.email}','${member.email}');
+    sql(`insert into public.task_personnel(display_name,email) values ('Fixture notebook owner','${owner.email}') on conflict do nothing;
+      insert into centurian_internal.reporting_people select p.id,true,u.id from public.task_personnel p join auth.users u using(email)
+        where u.id in ('${owner.id}','${member.id}');
+      insert into centurian_internal.reporting select e.person_id,m.person_id from centurian_internal.reporting_people e
+        cross join centurian_internal.reporting_people m where e.login_id='${owner.id}' and m.login_id='${member.id}';
       insert into public.task_departments(name) values ('Field') on conflict do nothing;
       update public.task_members set view_departments=array['Field'],edit_departments='{}' where email='${nonmember.email}'`)
     const settings={p_id:book,p_name:'Manager review',p_revision:-1,p_shared:false,p_business:false,

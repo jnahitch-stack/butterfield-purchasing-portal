@@ -18,10 +18,21 @@ alter table public.collaborative_notepads drop constraint collaborative_notepads
   add check (not shared or (not confidential and (business or department is not null or cardinality(colleagues)>0)));
 
 -- No inferred line managers. Populate only from reviewed personnel mappings.
-create table centurian_internal.reporting (
- employee text primary key references public.task_members(email),
- manager text not null references public.task_members(email), check(employee<>manager)
+-- Explicit employment state is independent of application access. An unlinked
+-- employee has no login_id. A removed Auth record must not become an unlinked
+-- intermediary, so retain the pinned UUID when a login disappears.
+create table centurian_internal.reporting_people (
+ person_id uuid primary key references public.task_personnel(id),
+ employed boolean not null,
+ login_id uuid unique
 );
+revoke all on centurian_internal.reporting_people from public,anon,authenticated;
+create table centurian_internal.reporting (
+ employee uuid primary key references centurian_internal.reporting_people(person_id),
+ manager uuid not null references centurian_internal.reporting_people(person_id),
+ check(employee<>manager)
+);
+create index reporting_manager_idx on centurian_internal.reporting(manager);
 create table centurian_internal.pad_audit (
  at_time timestamptz default now(), actor uuid default auth.uid(), book uuid, action text, version int
 );
@@ -52,14 +63,39 @@ create trigger reporting_acyclic after insert or update on centurian_internal.re
 
 create function centurian_internal.manages(subject uuid,viewer text) returns boolean
 language sql stable security definer set search_path='' as $$
- with recursive chain(email) as (
-   select m.email from auth.users u join public.task_members m on m.email=lower(u.email)
-   where u.id=subject and m.active
+ with recursive chain(person_id) as (
+   select person_id from centurian_internal.reporting_people where login_id=subject
    union
-   select m.email from chain c join centurian_internal.reporting r on r.employee=c.email
-     join public.task_members m on m.email=r.manager and m.active
+   select r.manager from chain c join centurian_internal.reporting r on r.employee=c.person_id
+ ), checked as (
+   select rp.person_id,rp.login_id,m.email,
+     rp.employed and case when rp.login_id is null then
+       -- Only explicitly unlinked people may carry a path without membership.
+       p.email is null or (trim(p.email)<>'' and
+         not exists(select from auth.users a where lower(a.email)=lower(trim(p.email))) and
+         not exists(select from public.task_members t where lower(t.email)=lower(trim(p.email))) and
+         not exists(select from public.task_personnel d where d.id<>p.id and lower(trim(d.email))=lower(trim(p.email))))
+     else coalesce(m.active and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
+       and lower(u.email)=m.email and m.email=lower(trim(p.email))
+       and not exists(select from public.task_personnel d where d.id<>p.id and lower(trim(d.email))=m.email)
+       and not exists(select from auth.users a where a.id<>u.id and lower(a.email)=m.email)
+       and not exists(select from public.task_members t where t.email<>m.email and lower(trim(t.email))=m.email),false)
+     end valid
+   from chain c join centurian_internal.reporting_people rp on rp.person_id=c.person_id
+   join public.task_personnel p on p.id=rp.person_id
+   left join auth.users u on u.id=rp.login_id
+   left join public.task_members m on m.email=lower(u.email)
+ ), reachable(person_id) as (
+   select person_id from checked where login_id=subject and valid
+   union
+   select r.manager from reachable c join centurian_internal.reporting r on r.employee=c.person_id
+     join checked next_person on next_person.person_id=r.manager and next_person.valid
  )
- select exists(select from chain where email=viewer);
+ select exists(select from reachable r join checked v using(person_id)
+   where v.email=viewer and v.login_id is not null and v.login_id<>subject
+     -- Notification audience evaluation can name another recipient. For the
+     -- session itself also bind the JWT subject, not just its email claim.
+     and (viewer is distinct from public.company_email() or v.login_id=auth.uid()));
 $$;
 revoke all on function centurian_internal.manages(uuid,text) from public,anon,authenticated;
 

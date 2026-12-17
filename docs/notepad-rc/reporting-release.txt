@@ -1,4 +1,6 @@
-PASS ambiguous, missing and inactive endpoints skipped. Legacy grant blocks upgrade.
+PASS linked and unlinked identities distinguished, missing and inactive endpoints flagged. Legacy grant blocks upgrade.
 PASS B01 recovery register, preservation, idempotent mapping and cycle rejection
+PASS personnel-only intermediary carries visibility but cannot sign in or read. Indirect managers see one canonical action.
+PASS inactive employment, deactivated membership, banned Auth, ambiguous identity and revoked relationship all deny access
 PASS three levels, owner-only pad and task, protected child, admin/department denial, inactive link and manager write denial
 PASS exact release bundles, one canonical task on two pads, frontend-only rollback after writes and roll-forward

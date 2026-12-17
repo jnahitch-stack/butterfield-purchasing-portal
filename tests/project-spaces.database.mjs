@@ -371,7 +371,7 @@ console.log('Quick Work database regression passed.');
 console.log('Pre-construction data regression passed.');
 
 await reset();
-await db.exec("alter table auth.users add column email text; update auth.users set email='member@butterfieldsigns.co.uk' where id='"+member+"';");
+await db.exec("alter table auth.users add column email text, add column deleted_at timestamptz, add column banned_until timestamptz; update auth.users set email='member@butterfieldsigns.co.uk' where id='"+member+"';");
 await db.exec("insert into public.task_departments(name) values ('Estimating'),('Procurement'),('Purchasing') on conflict do nothing");
 await db.query("update public.task_members set view_departments=array['General','Estimating','Procurement'] where email=$1",[email('member')]);
 for(const name of readdirSync(migrations).filter(name=>name>='20261215101500'&&!name.endsWith('_pad_access.sql')).sort()){
@@ -407,7 +407,10 @@ console.log('Transaction rollback and pre-upgrade equality passed')
 await db.exec(upgrade)
 assert.deepEqual(await snapshot(),before)
 console.log('Before/after equality (tasks, members, departments, administrators, personnel, messages, users, pads)',before.map(r=>r.length))
-await db.query("insert into centurian_internal.reporting values ($1,$2)",[email('member'),email('outsider')])
+await db.query("update auth.users set email=$1 where id=$2",[email('outsider'),outsider])
+await db.query("insert into public.task_personnel(display_name,email) values ('Fixture owner',$1)",[email('member')])
+await db.exec(`insert into centurian_internal.reporting_people select p.id,true,u.id from public.task_personnel p join auth.users u using(email);
+insert into centurian_internal.reporting select e.person_id,m.person_id from centurian_internal.reporting_people e cross join centurian_internal.reporting_people m where e.login_id='${member}' and m.login_id='${outsider}'`)
 for(const [user,name] of [[outsider,'outsider'],[admin,'admin']]){
   await asUser(user,name)
   assert.deepEqual(await rows('select id from public.collaborative_notepads where id=$1',[legacyPad]),[])
