@@ -26,7 +26,7 @@ export function NotebookSharing({pad,book,register,save,creating=false,cancel}:{
     {!creating&&<button type="button" onClick={()=>setOpen(value=>!value)} aria-expanded={open}>Sharing settings</button>}
     {open&&<form onSubmit={async event=>{
       event.preventDefault()
-      const audience=shared?(business?'All business users':[...departments,...colleagues].join(', ')):confidential?'Only me':'Owner and designated line manager'
+      const audience=shared?(business?'All business users':[...departments,...colleagues].join(', ')):confidential?'Only me':'Owner and designated direct and indirect managers'
       if(!creating&&!window.confirm('Apply to existing non-private content, including discussions and files? Audience: '+audience+
         (book&&book.shared!==shared?' · Conversion requires admin approval.':'')))return
       setSaving(true);setError('')
@@ -39,7 +39,7 @@ export function NotebookSharing({pad,book,register,save,creating=false,cancel}:{
         <option value="private">Individual</option><option value="shared">Shared</option>
       </select></label>
       {!shared&&<label><input type="checkbox" checked={confidential} onChange={e=>setConfidential(e.target.checked)}/> Private notebook</label>}
-      {!shared&&!confidential&&<small>Visible to the owner and designated line manager.</small>}
+      {!shared&&!confidential&&<small>Visible to the owner and designated direct and indirect managers.</small>}
       {shared&&<>
         <label><input type="checkbox" checked={business} onChange={e=>setBusiness(e.target.checked)}/> All business users</label>
         {!business&&<>

@@ -147,10 +147,11 @@ if(reviewOnly){
   root.render(<App/>)
 }else{
   const mode=new URLSearchParams(location.search).get('mode')
-  const live=import.meta.env.MODE==='calm-lake'
+  const fallback=import.meta.env.MODE==='register-recovery'
+  const live=fallback||import.meta.env.MODE==='calm-lake'
   const isStaging=mode==='staging'||mode==='desk-staging'||mode==='register-audit'
   if(live||isStaging){
     const Staging=lazy(()=>import('./Staging'))
-    root.render(<Suspense fallback={<p>Opening Centurian…</p>}><Staging live={live} desk={live||mode!=='register-audit'}/></Suspense>)
+    root.render(<Suspense fallback={<p>Opening Centurian…</p>}><Staging live={live} desk={!fallback&&(live||mode!=='register-audit')}/></Suspense>)
   }else root.render(<App/>)
 }

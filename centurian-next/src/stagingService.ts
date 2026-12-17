@@ -79,8 +79,8 @@ export async function readRegister(db: SupabaseClient,live=false): Promise<Regis
     ).order('id').range(from,to)),
     readAll<PersonRow>((from,to)=>db.from('task_personnel').select('id,display_name,email').order('id').range(from,to)),
     readAll<{name:string}>((from,to)=>db.from('task_departments').select('name').eq('active',true).order('name').range(from,to)),
-    readAll<NotebookRecord>((from,to)=>db.from('collaborative_notepads').select('id,owner_id,name,department,colleagues,shared,confidential,business,extra_departments,revision').order('id').range(from,to)),
-    db.rpc('my_pad_departments',{}, {get:true})
+    import.meta.env.MODE==='register-recovery'?[]:readAll<NotebookRecord>((from,to)=>db.from('collaborative_notepads').select('id,owner_id,name,department,colleagues,shared,confidential,business,extra_departments,revision').order('id').range(from,to)),
+    import.meta.env.MODE==='register-recovery'?{data:[]}:db.rpc('my_pad_departments',{}, {get:true})
   ])
   const byProject=new Map(projects.map(row=>[row.id,[...new Set([row.customer,row.site,row.centurian_spaces?.name,row.reference].filter(Boolean))].join(' · ')]))
   const byEmail=new Map(people.filter(person=>person.email).map(person=>[person.email!.toLowerCase(),person.display_name]))

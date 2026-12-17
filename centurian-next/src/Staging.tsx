@@ -124,7 +124,7 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
   }
   const connectedEmail=register?.email
   useEffect(()=>{
-    if(!desk||!client||!connectedEmail||busy)return
+    if((!desk&&!live)||!client||!connectedEmail||busy)return
     let active=true
     async function reconcile(){
       if(!client||refreshingInBackground.current||document.visibilityState!=='visible')return
@@ -215,7 +215,7 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
     reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}
     status={notice} refresh={refresh} logout={logout} busy={busy}/>
   return <>
-    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{live?'Work Management':desk?'Connected staging desk':'Read-only staging'}</strong></header>
+    <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{live?(desk?'Work Management':'Recovery · Read-only task register'):desk?'Connected staging desk':'Read-only staging'}</strong></header>
     <main className={desk&&register?'connected-main':'staging-main'}>
       <h1>{live?'Task notebook':'Staging task notebook'}</h1>
       {setup?<p role="status">{setup}</p>:register?<>

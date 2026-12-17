@@ -11,7 +11,7 @@ export function Approvals({db,reload}:{db:SupabaseClient;reload:()=>Promise<void
     {error&&<p role="alert">{error}</p>}
     {list.map(item=>{
       const target=item.target_shared?'Shared · '+(item.business?'All business users':[...item.departments,...item.colleagues].join(', ')):
-        item.confidential?'Individual · Private':'Individual · Owner and manager'
+        item.confidential?'Individual · Private':'Individual · Owner and management chain'
       return <p key={item.token}>{item.requester} → {target} <button onClick={async()=>{
         if(!confirm('Approve conversion to '+target+'?'))return
         const {error}=await db.rpc('apply_conversion',{p_token:item.token})

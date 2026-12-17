@@ -1,4 +1,13 @@
 begin;
+-- This upgrade is for B01 only. Never silently grandfather or remove a
+-- historical exception that could conflict with owner-only confidentiality.
+set local lock_timeout='5s';
+lock table public.collaborative_notepads,public.tasks in share row exclusive mode;
+do $$
+begin
+ if exists(select from public.tasks where notebook_private and owner is not null and owner<>created_by)
+ then raise exception 'Hold for private grant review'; end if;
+end $$;
 alter table public.collaborative_notepads
   add column confidential boolean not null default true,
   add column extra_departments text[] not null default '{}',
@@ -23,14 +32,44 @@ create table centurian_internal.conversions (
 );
 revoke all on centurian_internal.reporting,centurian_internal.pad_audit,centurian_internal.conversions from public,anon,authenticated;
 
+-- Only the protected mapping operation writes this graph. Serialize writers
+-- before checking the entire resulting graph, including multi-row changes.
+create function centurian_internal.check_reporting() returns trigger
+language plpgsql set search_path='' as $$
+begin
+ if exists(
+   with recursive paths(employee,manager) as (
+     select employee,manager from centurian_internal.reporting
+     union
+     select p.employee,r.manager from paths p join centurian_internal.reporting r on r.employee=p.manager
+   ) select from paths where employee=manager
+ ) then raise exception 'Reporting cycle'; end if;
+ return null;
+end $$;
+revoke all on function centurian_internal.check_reporting() from public,anon,authenticated;
+create trigger reporting_acyclic after insert or update on centurian_internal.reporting
+ for each statement execute function centurian_internal.check_reporting();
+
+create function centurian_internal.manages(subject uuid,viewer text) returns boolean
+language sql stable security definer set search_path='' as $$
+ with recursive chain(email) as (
+   select m.email from auth.users u join public.task_members m on m.email=lower(u.email)
+   where u.id=subject and m.active
+   union
+   select m.email from chain c join centurian_internal.reporting r on r.employee=c.email
+     join public.task_members m on m.email=r.manager and m.active
+ )
+ select exists(select from chain where email=viewer);
+$$;
+revoke all on function centurian_internal.manages(uuid,text) from public,anon,authenticated;
+
 create function centurian_internal.pad_access(b public.collaborative_notepads, viewer text)
 returns boolean language sql stable security definer set search_path='' as $$
  select exists(select from auth.users u where u.id=b.owner_id and lower(u.email)=viewer)
  or (not b.confidential and exists(select from public.task_members m where m.email=viewer and m.active and
  case when b.shared then b.business or viewer=any(b.colleagues)
    or (array[b.department]||b.extra_departments) && (m.view_departments||m.edit_departments)
- else exists(select from centurian_internal.reporting r join auth.users u on lower(u.email)=r.employee
-   where u.id=b.owner_id and r.manager=viewer) end))
+ else centurian_internal.manages(b.owner_id,viewer) end))
  or (b.business and b.shared and exists(select from public.task_admins a where a.email=viewer));
 $$;
 revoke all on function centurian_internal.pad_access(public.collaborative_notepads,text) from public,anon,authenticated;
@@ -39,10 +78,6 @@ returns boolean language sql stable security definer set search_path='' as $$
  select public.company_user() and centurian_internal.pad_access(book,public.company_email());
 $$;
 
--- Retain previously explicit personal grants. New allocations never grant access.
-create table centurian_internal.previous_grants as
- select id,owner from public.tasks where notebook_private and owner is not null and owner<>created_by;
-revoke all on centurian_internal.previous_grants from public,anon,authenticated;
 create or replace function centurian_internal.notebook_task_visible_to(task_id uuid,viewer text)
 returns boolean language sql stable security definer set search_path='' as $$
   with recursive chain as (
@@ -54,8 +89,8 @@ returns boolean language sql stable security definer set search_path='' as $$
   )
   select count(*)>0 and coalesce(bool_and(
     chain.archived_at is null and
-    case when chain.notebook_private then viewer=chain.created_by or exists(
-      select from centurian_internal.previous_grants g where g.id=chain.id and g.owner=viewer and chain.owner=viewer)
+    (not b.confidential or centurian_internal.pad_access(b,viewer)) and
+    case when chain.notebook_private then viewer=chain.created_by
     else centurian_internal.pad_access(b,viewer) end
   ),false)
   from chain join public.collaborative_notepads b on b.id=chain.collaborative_notepad;
@@ -156,10 +191,10 @@ begin
       (p_changes->>'status'='Complete' and not public.member_permission('complete'))) then raise exception 'Completion permission required'; end if;
     assignee:=case when p_changes ? 'owner' then p_changes->>'owner' else existing.owner end;
     select * into book from public.collaborative_notepads where id=existing.collaborative_notepad for share;
+    if not book.shared and book.owner_id<>auth.uid() then raise exception 'Individual workload is read only'; end if;
     if p_changes ? 'private' then
       if (p_changes->>'private')::boolean is false and not centurian_internal.pad_access(book,caller)
         then raise exception 'Notebook access required'; end if;
-      delete from centurian_internal.previous_grants where id=p_id;
       insert into centurian_internal.pad_audit(book,action,version) values(book.id,'task privacy',book.revision);
     end if;
     if p_changes ? 'owner' and assignee is distinct from existing.owner then
@@ -171,7 +206,6 @@ begin
           union select t.id,t.parent_id,t.notebook_private from public.tasks t join ancestors a on a.parent_id=t.id
         ) select from ancestors where notebook_private)) and assignee<>existing.created_by
         then raise exception 'Change privacy before delegation'; end if;
-      delete from centurian_internal.previous_grants where id=p_id;
     end if;
     if p_changes ? 'owner' and assignee is not null and not exists(
       select 1 from public.task_members m where m.email=assignee and m.active
@@ -205,6 +239,7 @@ begin
   if p_version is not null or not public.member_permission('submit') then raise exception 'Task unavailable'; end if;
   select * into book from public.collaborative_notepads where id=p_book for share;
   if not found or not centurian_internal.notepad_member(book) then raise exception 'Notebook unavailable'; end if;
+  if not book.shared and book.owner_id<>auth.uid() then raise exception 'Individual workload is read only'; end if;
   if p_parent is not null then
     select * into parent from public.tasks where id=p_parent for share;
     if not found or parent.collaborative_notepad is distinct from p_book or
@@ -227,4 +262,5 @@ language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function public.my_pad_departments() from public,anon;
 grant execute on function public.my_pad_departments() to authenticated;
+notify pgrst, 'reload schema';
 commit;
