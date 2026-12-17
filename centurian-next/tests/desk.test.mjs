@@ -55,6 +55,140 @@ const before=async locator=>{const r=await locator.boundingBox();assert.ok(r);re
 const after=async locator=>{const r=await locator.boundingBox();assert.ok(r);return {x:r.x+r.width*.5,y:r.y+r.height-2}}
 
 try {
+ await test('notebook context and urgency are local and completed visibility retains task records',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:930}})
+  await page.evaluate(()=>{
+    const key='centurian-next-cn01-v1'
+    const value=JSON.parse(localStorage.getItem(key))
+    value.tasks.survey.completedAt='2020-01-01T00:00:00Z'
+    localStorage.setItem(key,JSON.stringify(value))
+  })
+  await page.reload()
+  const pad=notebook(page,'Harbour Retail')
+  await pad.getByRole('button',{name:'Edit Check supplier prices',exact:true}).waitFor()
+  assert.equal(await pad.getByRole('button',{name:'Edit Confirm survey allowance',exact:true}).count(),0)
+  await page.getByLabel('Show older completed tasks').check()
+  await pad.getByRole('button',{name:'Edit Confirm survey allowance',exact:true}).waitFor()
+  assert.equal((await state(page)).tasks.survey.done,true)
+  await pad.getByLabel('Notepad options for Harbour Retail').click()
+  await pad.getByRole('combobox',{name:'Workspace for new actions',exact:true}).selectOption('ridge')
+  await pad.getByLabel('Mark notebook urgent').check()
+  await pad.getByLabel('Notepad options for Harbour Retail').click()
+  const capture=pad.getByRole('textbox',{name:'Write in Harbour Retail'})
+  await capture.fill('Inspect site plans')
+  await capture.press('Enter')
+  const data=await state(page)
+  assert.equal(Object.values(data.tasks).find(task=>task.text==='Inspect site plans').workspace,'ridge')
+  assert.equal(data.tasks.price.workspace,'harbour')
+  assert.equal(data.tasks.tender.priority,'Normal')
+  assert.equal(data.pads.find(item=>item.id==='harbour-pad').urgent,true)
+  await page.close()
+ })
+ await test('dated daily plan links three masters, reorders independently and moves the original subtree reference',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:950}})
+  await page.evaluate(()=>{
+    const key='centurian-next-cn01-v1'
+    const data=JSON.parse(localStorage.getItem(key))
+    const [project,quotes,next]=data.pads
+    quotes.mode='automatic'
+    quotes.filter.workspace='harbour'
+    quotes.desktop={x:16,y:18,w:370,h:500}
+    next.desktop={x:1000,y:18,w:350,h:470}
+    for(const name of ['master-two','master-three','child-two','child-three']){
+      data.tasks[name]={...data.tasks.tender,id:name,text:name,priority:name==='master-three'?'Urgent':'Normal',discussion:[],
+        parent:name==='child-two'?'master-two':name==='child-three'?'master-three':undefined}
+    }
+    data.pads=[quotes,next]
+    localStorage.setItem(key,JSON.stringify(data))
+  })
+  await page.reload()
+  await page.getByRole('button',{name:'New daily plan',exact:true}).click()
+  const pad=notebook(page,'Daily plan')
+  await pad.locator('time[datetime]').waitFor()
+  const date=await pad.locator('time').getAttribute('datetime')
+  assert.match(date,/^\d{4}-\d{2}-\d{2}$/)
+  // Relocate the new plan with its real keyboard grip so the source remains usable.
+  const grip=pad.getByRole('button',{name:'Move notepad Daily plan'})
+  for(let index=0;index<23;index++)await grip.press('ArrowRight')
+  const quotes=notebook(page,'Quotes')
+  for(const master of ['Issue Harbour tender','master-two','master-three']){
+    const menu=quotes.getByLabel('Action options for '+master,{exact:true}).locator('..')
+    await quotes.getByLabel('Action options for '+master,{exact:true}).click()
+    await menu.getByLabel('Other notepad').selectOption({label:'Daily plan'})
+    assert.equal(await menu.getByRole('button',{name:'Move',exact:true}).isDisabled(),true)
+    await menu.getByRole('button',{name:'Link',exact:true}).click()
+    await pad.getByRole('button',{name:'Edit '+master,exact:true}).waitFor()
+  }
+  const id=await pad.getAttribute('data-pad')
+  const third=pad.getByRole('button',{name:'Drag master-three',exact:true})
+  await third.press('Alt+ArrowUp')
+  await third.press('Alt+ArrowUp')
+  assert.deepEqual((await state(page)).pads.find(item=>item.id===id).references,['master-three','tender','master-two'])
+  const menu=pad.getByLabel('Action options for master-three',{exact:true}).locator('..')
+  await pad.getByLabel('Action options for master-three',{exact:true}).click()
+  await menu.getByLabel('Other notepad').selectOption({label:'Site delivery'})
+  await menu.getByRole('button',{name:'Move',exact:true}).click()
+  await page.reload()
+  assert.equal(await pad.locator('time').getAttribute('datetime'),date)
+  await notebook(page,'Site delivery').getByRole('button',{name:'Edit child-three',exact:true}).waitFor()
+  await quotes.getByRole('button',{name:'Edit child-three',exact:true}).waitFor()
+  assert.deepEqual((await state(page)).pads.find(item=>item.id===id).references,['tender','master-two'])
+  assert.equal((await state(page)).tasks['child-three'].parent,'master-three')
+  await page.close()
+ })
+ await test('master drag preserves its subtree and an empty row editor creates nothing',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:930}})
+  const harbour=notebook(page,'Harbour Retail')
+  await harbour.getByRole('button',{name:'Focus Harbour Retail',exact:true}).click()
+  const source=harbour.getByRole('button',{name:'Drag Issue Harbour tender',exact:true})
+  const writer=harbour.getByRole('textbox',{name:'Write in Harbour Retail'})
+  await writer.fill('Second master');await writer.press('Enter')
+  const count=Object.keys((await state(page)).tasks).length
+  await harbour.getByRole('button',{name:'Add child to Issue Harbour tender',exact:true}).click()
+  await harbour.locator('[data-task=tender] > form').getByRole('textbox').press('Escape')
+  assert.equal(Object.keys((await state(page)).tasks).length,count)
+  await gesture(page,source,()=>center(harbour.getByText('Drop to nest under Second master',{exact:true})))
+  const nested=await state(page)
+  assert.equal(nested.tasks.tender.parent,Object.values(nested.tasks).find(task=>task.text==='Second master').id)
+  assert.equal(nested.tasks.price.parent,'tender')
+  await gesture(page,source,()=>center(harbour.getByText('Drop here to promote to a master',{exact:true})))
+  const promoted=await state(page)
+  assert.equal(promoted.tasks.tender.parent,undefined)
+  assert.equal(promoted.tasks.price.parent,'tender')
+  await page.close()
+ })
+ await test('review menus dismiss without clearing child entry and search retains workspace context',async()=>{
+  const page=await pageFor({viewport:{width:1440,height:930}})
+  const pad=notebook(page,'Harbour Retail')
+  const row=pad.locator('[data-task="tender"] > .task-card')
+  const menu=row.locator('details.task-menu')
+  await row.getByLabel('Action options for Issue Harbour tender').click()
+  await menu.getByRole('button',{name:'Add child',exact:true}).click()
+  assert.equal(await menu.getAttribute('open'),null)
+  const child=pad.getByRole('textbox',{name:'Write in Harbour Retail'})
+  await child.fill('Unsaved child')
+  await row.getByLabel('Action options for Issue Harbour tender').click()
+  await page.keyboard.press('Escape')
+  assert.equal(await menu.getAttribute('open'),null)
+  await row.getByLabel('Action options for Issue Harbour tender').click()
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'My Work',exact:true}).click()
+  assert.equal(await menu.getAttribute('open'),null)
+  assert.equal(await child.inputValue(),'Unsaved child')
+  assert.equal(await child.getAttribute('placeholder'),'Write a child action…')
+  const completed=pad.locator('[data-task="survey"] > .task-card')
+  const completedMenu=completed.locator('details.task-menu')
+  await completed.getByLabel('Action options for Confirm survey allowance').click()
+  await page.keyboard.press('Escape')
+  assert.equal(await completedMenu.getAttribute('open'),null)
+  await page.getByRole('button',{name:'New notepad',exact:true}).click()
+  await notebook(page,'Untitled notebook').waitFor()
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Workspaces',exact:true}).click()
+  await page.getByRole('searchbox',{name:'Search',exact:true}).fill('supplier prices')
+  assert.equal(await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Workspaces',exact:true}).getAttribute('aria-current'),'page')
+  await page.getByRole('region',{name:'Task search results'}).getByRole('button',{name:'Check supplier prices',exact:true}).click()
+  await page.getByRole('complementary',{name:'Task details'}).getByRole('heading',{name:'Check supplier prices'}).waitFor()
+  await page.close()
+ })
  await test('desk, direct manipulation, canonical updates and context',async t=>{
   const page=await pageFor({viewport:{width:1440,height:930}})
   const harbour=notebook(page,'Harbour Retail'),quotes=notebook(page,'Quotes')
@@ -77,7 +211,16 @@ try {
    assert.equal((await state(page)).pads[0].desktop.x,final.x-16)
    await harbour.getByRole('button',{name:'Minimise Harbour Retail'}).click()
    assert.equal(await harbour.locator('.pad-body').count(),0)
-   await harbour.getByRole('button',{name:'Restore Harbour Retail'}).click()
+   const restore=page.getByRole('button',{name:'Restore Harbour Retail'})
+   await restore.focus()
+   assert.equal(await page.locator('.minimised-preview').isVisible(),true)
+   await restore.press('Escape')
+   assert.equal(await page.locator('.minimised-preview').isVisible(),false)
+   await page.reload()
+   assert.equal(await harbour.count(),0)
+   await restore.press('Enter')
+   await harbour.waitFor()
+   assert.equal((await state(page)).pads[0].desktop.x,final.x-16)
    await harbour.getByRole('button',{name:'Focus Harbour Retail'}).click()
    assert.equal(await quotes.count(),0)
    await page.getByRole('button',{name:'Restore desk',exact:true}).click()
@@ -104,9 +247,9 @@ try {
    const title=pad.getByRole('textbox',{name:'Rename Site notes'})
    await title.fill('Field notes');await title.press('Enter')
    const renamed=notebook(page,'Field notes')
-   await renamed.getByRole('button',{name:'Minimise Field notes'}).click()
    const grip=renamed.getByRole('button',{name:'Move notepad Field notes'}),from=await center(grip)
    await gesture(page,grip,{x:from.x+820,y:from.y+5})
+   await renamed.getByRole('button',{name:'Minimise Field notes'}).click()
   })
   await t.test('real reorder, cancellation, cross-pad move, link and undo',async()=>{
    const handle=quotes.getByRole('button',{name:'Drag Call back about samples'})
@@ -154,21 +297,21 @@ try {
    await page.getByRole('searchbox',{name:'Find a person'}).fill('Alex')
    await page.getByRole('button',{name:'Alex Morgan',exact:true}).click()
    assert.match(await quotes.getByRole('button',{name:'Assign Confirm supplier pricing'}).textContent(),/Alex Morgan$/)
-   await page.getByLabel('Person',{exact:true}).selectOption('Alex Morgan')
+   await page.locator('.filter-bar').getByLabel('Person',{exact:true}).selectOption('Alex Morgan')
    await harbour.getByText('Master task context',{exact:true}).waitFor()
-   await page.getByLabel('Workspace',{exact:true}).selectOption('harbour')
-   await page.getByLabel('Department',{exact:true}).selectOption('Estimating')
-   await page.getByLabel('Status',{exact:true}).selectOption('Open')
-   await page.getByLabel('Deadline',{exact:true}).selectOption('undated')
+   await page.locator('.filter-bar').getByLabel('Workspace',{exact:true}).selectOption('harbour')
+   await page.locator('.filter-bar').getByLabel('Department',{exact:true}).selectOption('Estimating')
+   await page.locator('.filter-bar').getByLabel('Status',{exact:true}).selectOption('Open')
+   await page.locator('.filter-bar').getByLabel('Deadline',{exact:true}).selectOption('undated')
    await page.getByRole('searchbox',{name:'Search',exact:true}).fill('supplier')
    await harbour.getByRole('button',{name:'Edit Confirm supplier pricing'}).waitFor()
    assert.equal(await harbour.getByRole('button',{name:'Edit Confirm survey allowance'}).count(),0)
-   await page.getByRole('button',{name:'Clear filters'}).click()
+   await page.locator('.filter-bar').getByRole('button',{name:'Clear filters'}).click()
    await page.getByLabel('Scope',{exact:true}).selectOption('My Requests')
    await quotes.getByRole('button',{name:'Edit Confirm supplier pricing'}).waitFor()
    await page.getByLabel('Scope',{exact:true}).selectOption('Team')
    await page.getByRole('button',{name:'Workspaces',exact:true}).click()
-   await page.getByRole('button',{name:'Confirm supplier pricing',exact:true}).waitFor()
+   await page.getByRole('button',{name:'Edit Confirm supplier pricing',exact:true}).waitFor()
    await page.getByRole('button',{name:'My Work',exact:true}).click()
   })
   await t.test('automatic membership rejects direct drop; discussion, files, history, chat and simulated inbox',async()=>{
@@ -277,7 +420,7 @@ try {
    const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1
    const ctx=canvas.getContext('2d',{willReadFrequently:true})
    const luminance=([r,g,b])=>[r,g,b].reduce((a,n,i)=>a+[.2126,.7152,.0722][i]*(n/255<=.04045?n/255/12.92:((n/255+.055)/1.055)**2.4),0)
-   const cards=[...document.querySelectorAll('.task-card')]
+   const cards=[...document.querySelectorAll('.notepad .task-card')]
    const read=()=>Array.from(ctx.getImageData(0,0,1,1).data)
    const layer=colour=>{ctx.fillStyle=colour;ctx.fillRect(0,0,1,1)}
    return cards.map(card=>{
@@ -361,6 +504,8 @@ try {
   const page=await pageFor({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const harbour=notebook(page,'Harbour Retail')
   if(output)await page.screenshot({path:output+'/after-mobile.png'})
+  await harbour.getByRole('button',{name:'Minimise Harbour Retail'}).tap()
+  await page.getByRole('button',{name:'Restore Harbour Retail'}).tap()
   await harbour.getByRole('button',{name:'Focus Harbour Retail'}).tap()
   await page.setViewportSize({width:320,height:760})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
@@ -384,7 +529,10 @@ try {
   const task={owner:staff,created_by:staff,personnel_id:null,description:'Original master',project:'Original job',
     project_id:null,department:'General',updated_at:'2026-12-14T08:00:00Z',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
   let active=true
+  let admin=false
   let childStatus='To do'
+  let childVisible=true
+  const spaceTasks=[]
   let captureAttempts=0
   let captureId=''
   const captured=[]
@@ -393,20 +541,48 @@ try {
   const spaceUploads=[]
   const taskUploads=[]
   let chatFiles=[]
+  let mentionRead=null
+  const historicalMention={id:'mention-one',body:'Can you check the programme?',author:'colleague@example.butterfieldsigns.co.uk',created_at:'2026-12-14T07:00:00Z',reply_to:null}
   await page.route(url+'/staging-config.json',route=>route.fulfill({json:{url:remote,publishableKey:'sb_publishable_testfixture'}}))
   await page.route(remote+'/**',async route=>{
     const request=route.request(),parsed=new URL(request.url())
-    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, HEAD, POST, OPTIONS'}
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, HEAD, POST, PATCH, OPTIONS'}
     if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
     calls.push([request.method(),parsed.pathname])
     const {pathname,searchParams}=parsed
     if(pathname==='/auth/v1/token')return route.fulfill({headers,json:{access_token:token,refresh_token:'staging-fixture-refresh',expires_in:3600,token_type:'bearer',user}})
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
+    if(pathname==='/rest/v1/rpc/task_admin')return route.fulfill({headers,json:admin})
+    if(pathname==='/rest/v1/task_members'||pathname==='/rest/v1/task_types'||pathname==='/rest/v1/collaborative_notepads')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
-    if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'}]})
+    if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'},{id:'space-two',name:'Other workspace'}]})
+    if(pathname==='/rest/v1/centurian_space_tasks')return route.fulfill({headers,json:spaceTasks.map(task_id=>({task_id}))})
+    if(pathname==='/rest/v1/rpc/centurian_create_space_task'){
+      const payload=request.postDataJSON()
+      assert.equal(payload.p_space,'space-one')
+      assert.equal(payload.p_description,'Legacy workspace draft')
+      assert.equal(payload.p_owner,null)
+      spaceTasks.push('linked-task')
+      captured.push({...task,id:'linked-task',description:payload.p_description,parent_id:null})
+      return route.fulfill({headers,json:'linked-task'})
+    }
+    if(pathname==='/rest/v1/centurian_chat_mentions'){
+      if(request.method()==='PATCH'){
+        assert.equal(searchParams.get('recipient'),'eq.'+staff)
+        assert.equal(searchParams.get('message_id'),'eq.mention-one')
+        mentionRead=request.postDataJSON().read_at
+        return route.fulfill({headers,status:204})
+      }
+      return route.fulfill({headers,json:[{message_id:historicalMention.id,space_id:'space-one',
+        author:historicalMention.author,created_at:historicalMention.created_at,read_at:mentionRead}]})
+    }
+    if(pathname==='/rest/v1/task_notifications')return route.fulfill({headers,json:[
+      {id:'allocation-one',task_id:'child',created_at:'2026-12-14T08:00:00Z',read_at:null}
+    ]})
     if(pathname==='/rest/v1/centurian_messages'){
-      if(searchParams.has('task_id'))return route.fulfill({headers,json:[]})
+      if(searchParams.has('task_id')||searchParams.get('space_id')==='eq.space-two')return route.fulfill({headers,json:[]})
+      if(searchParams.get('id')==='eq.mention-one')return route.fulfill({headers,json:historicalMention})
       assert.equal(searchParams.get('space_id'),'eq.space-one')
       return route.fulfill({headers,json:[...chat].reverse()})
     }
@@ -422,15 +598,17 @@ try {
       return route.fulfill({headers,status:503,json:{message:'Upload response lost'}})
     }
     if(pathname.startsWith('/storage/v1/object/task-evidence/')){
-      assert.match(pathname,/\/child\/[0-9a-f-]+_proof.txt$/)
+      assert.match(pathname,new RegExp('/child/cn-upload/'+user.id+'/[0-9a-f-]+_proof.txt$'))
       assert.equal(request.method(),'POST')
-      taskUploads.push(pathname.split('/').at(-1))
+      taskUploads.push(pathname.split('/task-evidence/')[1])
       return route.fulfill({headers,json:{Key:pathname}})
     }
     if(pathname==='/storage/v1/object/list/task-evidence'){
-      assert.equal(request.postDataJSON().prefix,'child')
-      return route.fulfill({headers,json:taskUploads.map(name=>({id:name,name}))})
+      return route.fulfill({headers,json:[]})
     }
+    if(pathname==='/rest/v1/centurian_task_files')return route.fulfill({headers,json:taskUploads.map(object_path=>({object_path,file_name:'proof.txt',message_id:null}))})
+    if(pathname==='/rest/v1/rpc/send_task_attachments')return route.fulfill({headers,json:null})
+    if(pathname==='/rest/v1/centurian_discussion_reply_notifications'||pathname==='/rest/v1/centurian_discussion_follows'||pathname==='/rest/v1/centurian_inbox_snoozes'||pathname==='/rest/v1/centurian_task_mentions'||pathname==='/rest/v1/centurian_accountability')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/centurian_send_to_space'){
       const message=request.postDataJSON()
       assert.equal(message.p_space,'space-one')
@@ -474,11 +652,11 @@ try {
           {...task,id:'standalone',parent_id:'unreadable',description:'Visible task with inaccessible parent'},...captured]
       assert.equal(searchParams.get('private'),'eq.false')
       assert.equal(searchParams.get('archived_at'),'is.null')
-      return route.fulfill({headers,json:records})
+      return route.fulfill({headers,json:records.filter(row=>childVisible||row.id!=='child')})
     }
     return route.fulfill({headers,json:[]})
   })
-  await page.goto(url+'/?mode=staging')
+  await page.goto(url+'/?mode=register-audit')
   async function signIn(){
     await page.getByLabel('Email',{exact:true}).fill(staff)
     await page.getByLabel('Password',{exact:true}).fill('synthetic-staging-password')
@@ -502,7 +680,29 @@ try {
   assert.equal(calls.filter(([,path])=>path==='/rest/v1/tasks').length,2)
   active=true
   await page.goto(url+'/?mode=desk-staging')
+  await page.evaluate(key=>{
+    const filter={person:'',workspace:'',department:'',status:'',deadline:'',search:''}
+    localStorage.setItem(key,JSON.stringify([
+      {id:'tasks',name:'My Notebook',mode:'automatic',references:[],filter,desktop:{x:28,y:26,w:505,h:570},z:1,collapsed:false},
+      {id:'existing-pad',name:'Existing private pad',mode:'manual',references:['filler0'],filter,
+        desktop:{x:560,y:26,w:350,h:310},z:2,collapsed:false}
+    ]))
+  },'centurian-next-stage-layout:'+remote+':'+staff)
   await signIn()
+  const existingPad=page.getByRole('region',{name:'Existing private pad',exact:true})
+  await existingPad.getByRole('button',{name:'Edit Filler 0',exact:true}).waitFor()
+  const padOptions=existingPad.getByLabel('Notepad options for Existing private pad')
+  await padOptions.click()
+  await existingPad.getByRole('button',{name:'Sharing settings',exact:true}).click()
+  const visibility=existingPad.getByRole('combobox',{name:'Visibility',exact:true})
+  assert.equal(await visibility.inputValue(),'private')
+  await visibility.click()
+  assert.equal(await visibility.evaluate(node=>node===document.activeElement),true,'pointer opens the private pad selector without starting a drag')
+  await page.keyboard.press('Escape')
+  await visibility.selectOption('shared')
+  await existingPad.getByRole('combobox',{name:'Department',exact:true}).selectOption('General')
+  assert.equal(await existingPad.getByRole('button',{name:'Save sharing',exact:true}).isEnabled(),true)
+  await padOptions.click()
   const notebook=page.getByRole('region',{name:'My Notebook',exact:true})
   await notebook.getByRole('checkbox',{name:'Complete Original child'}).click()
   await notebook.getByRole('checkbox',{name:'Reopen Original child'}).waitFor()
@@ -514,11 +714,31 @@ try {
   await input.press('Enter')
   await notebook.getByRole('button',{name:'Edit Canonical captured task'}).waitFor()
   assert.equal(captured.length,1)
-  await page.getByText('Workspaces',{exact:true}).click()
+  const primary=page.getByRole('navigation',{name:'Primary'})
+  assert.deepEqual(await primary.getByRole('button').allTextContents(),['My Work','Meetings','Workspaces','Inbox'])
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  assert.equal(new URL(page.url()).searchParams.get('view'),'workspaces')
+  assert.equal(await notebook.isVisible(),false)
   await page.getByRole('region',{name:'Workspaces',exact:true}).getByRole('combobox').selectOption({label:'Existing workspace'})
+  await page.getByRole('button',{name:'Chat',exact:true}).click()
   const discussion=page.getByRole('region',{name:'Workspace chat'})
   const draft=discussion.getByRole('textbox',{name:'Message',exact:true})
   await draft.fill('Check the quote')
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  assert.equal(new URL(page.url()).searchParams.get('view'),'inbox')
+  const mention=page.getByRole('listitem').filter({hasText:'Workspace mention from'})
+  await mention.getByRole('button',{name:/Workspace mention/}).click()
+  await page.getByRole('button',{name:'Open conversation',exact:true}).click()
+  await discussion.getByText(historicalMention.body,{exact:true}).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('message'),'mention-one')
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  await mention.getByRole('button',{name:/Workspace mention/}).click()
+  await page.getByRole('button',{name:'Mark read',exact:true}).click()
+  await mention.waitFor({state:'hidden'})
+  await page.getByRole('button',{name:'Notifications · 1 unread'}).waitFor()
+  assert.ok(mentionRead)
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  assert.equal(await draft.inputValue(),'Check the quote')
   await discussion.getByLabel('Attach files').setInputFiles({name:'quote.pdf',mimeType:'application/pdf',buffer:Buffer.from('quote')})
   await discussion.getByRole('button',{name:'Send message'}).click()
   await discussion.getByRole('alert').getByText('Could not confirm the upload. Your files are still selected.').waitFor()
@@ -529,13 +749,74 @@ try {
   assert.equal(spaceUploads.length,1)
   assert.equal(chat.length,1)
   assert.equal(await draft.inputValue(),'')
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-workspaces-desktop.png')})
+    await page.setViewportSize({width:390,height:844})
+    await page.screenshot({path:resolve(output,'connected-workspaces-mobile.png')})
+  }
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-inbox-'+(page.viewportSize().width===390?'mobile':'desktop')+'.png')})
+    await page.setViewportSize({width:1280,height:900})
+    await page.screenshot({path:resolve(output,'connected-inbox-desktop.png')})
+  }
+  await primary.getByRole('button',{name:'My Work',exact:true}).click()
+  if(output){
+    await page.screenshot({path:resolve(output,'connected-my-work-desktop.png')})
+    await page.setViewportSize({width:390,height:844})
+    await page.screenshot({path:resolve(output,'connected-my-work-mobile.png')})
+    await page.setViewportSize({width:1280,height:900})
+  }
+  await primary.getByRole('button',{name:'Workspaces',exact:true}).click()
+  const workspaces=page.getByRole('region',{name:'Workspaces',exact:true})
+  await workspaces.getByRole('button',{name:'Work',exact:true}).click()
+  await workspaces.getByLabel('Action',{exact:true}).fill('Legacy workspace draft')
+  const workspacePicker=workspaces.getByLabel('Workspace',{exact:true})
+  await workspacePicker.selectOption('space-two')
+  assert.equal(await workspaces.getByLabel('Action',{exact:true}).inputValue(),'')
+  await page.goBack()
+  assert.equal(await workspacePicker.inputValue(),'space-one')
+  assert.equal(await workspaces.getByLabel('Action',{exact:true}).inputValue(),'Legacy workspace draft')
+  await workspaces.getByRole('button',{name:'Add action'}).click()
+  await workspaces.getByRole('button',{name:'Edit Legacy workspace draft',exact:true}).waitFor()
+  assert.equal(spaceTasks.length,1)
+  await primary.getByRole('button',{name:'My Work',exact:true}).click()
   await notebook.getByRole('button',{name:'Open details for Original child'}).click()
   const attachments=page.getByRole('region',{name:'Task attachments'})
   await attachments.getByLabel('Attach files').setInputFiles({name:'proof.txt',mimeType:'text/plain',buffer:Buffer.from('proof')})
   await attachments.getByRole('button',{name:'Upload files'}).click()
-  await attachments.getByRole('button',{name:'proof.txt'}).waitFor()
+  await attachments.getByRole('button',{name:'proof.txt',exact:true}).waitFor()
   assert.equal(taskUploads.length,1)
+  const drawer=page.getByRole('complementary',{name:'Task details'})
+  await drawer.getByRole('textbox',{name:'Message',exact:true}).fill('Child draft')
+  await notebook.getByRole('button',{name:'Open details for Canonical captured task'}).evaluate(button=>button.click())
+  await drawer.getByRole('heading',{name:'Canonical captured task',exact:true}).waitFor()
+  assert.equal(await drawer.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'')
+  await page.goBack()
+  await drawer.getByRole('heading',{name:'Original child',exact:true}).waitFor()
+  assert.equal(await drawer.getByRole('textbox',{name:'Message',exact:true}).inputValue(),'Child draft')
+  await page.goForward()
+  await drawer.getByRole('heading',{name:'Canonical captured task',exact:true}).waitFor()
+  await drawer.getByRole('button',{name:'Close task details'}).click()
+  await drawer.waitFor({state:'hidden'})
+  await notebook.getByRole('button',{name:'Open details for Original child'}).click()
+  childVisible=false
+  await page.getByRole('button',{name:'Refresh tasks'}).evaluate(button=>button.click())
+  await page.getByText('This task is unavailable or you do not have access.',{exact:true}).waitFor()
+  await drawer.waitFor({state:'hidden'})
+  await primary.getByRole('button',{name:'Inbox',exact:true}).click()
+  await page.getByRole('button',{name:'Task allocation · Task unavailable'}).waitFor()
   assert.equal(await state(page),null)
+  assert.equal(await primary.getByRole('button',{name:'Admin',exact:true}).count(),0)
+  await page.evaluate(()=>{history.pushState(null,'','?mode=staging&view=admin');window.dispatchEvent(new PopStateEvent('popstate'))})
+  await page.getByText('Administrator access required.',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('region',{name:'Administration'}).count(),0)
+  assert.equal(calls.some(([,path])=>path==='/rest/v1/task_members'),false)
+  admin=true
+  await page.getByRole('button',{name:'Refresh tasks'}).click()
+  await page.getByRole('heading',{name:'Users and permissions'}).waitFor()
+  assert.equal(await primary.getByRole('button',{name:'Admin',exact:true}).getAttribute('aria-current'),'page')
+  assert.equal(calls.some(([,path])=>path==='/rest/v1/task_members'),true)
   await page.close()
  })
  await test('staging adapter blocks the live project before sign-in or any outbound request',async()=>{

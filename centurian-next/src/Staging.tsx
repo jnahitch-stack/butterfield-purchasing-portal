@@ -83,11 +83,27 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
   const [notice,setNotice]=useState('')
   const [setup,setSetup]=useState('Connecting to Centurian…')
   const [invite,setInvite]=useState(()=>live?new URLSearchParams(location.hash.slice(1)).get('invite'):null)
+  const [recovery,setRecovery]=useState(false)
+  const [requestReset,setRequestReset]=useState(false)
   const operation=useRef(0)
+  const loadVersion=useRef(0)
+  const refreshingInBackground=useRef(false)
   useEffect(()=>{
     let active=true
     createStagingClient(live).then(async result=>{
-      if(live&&!invite&&(await result.db.auth.getSession()).data.session){
+      const callback=new URL(location.href)
+      const code=live&&callback.searchParams.get('recover')==='1'?callback.searchParams.get('code'):null
+      if(code){
+        const exchanged=await result.db.auth.exchangeCodeForSession(code)
+        callback.searchParams.delete('code')
+        callback.searchParams.delete('recover')
+        history.replaceState(null,'',callback)
+        if(active){
+          if(exchanged.error||!('redirectType' in exchanged.data)||exchanged.data.redirectType!=='PASSWORD_RECOVERY')setNotice('This recovery link is unavailable. Request a new link from this browser.')
+          else setRecovery(true)
+        }
+      }
+      if(live&&!invite&&!code&&(await result.db.auth.getSession()).data.session){
         try{
           const current=await readRegister(result.db,true)
           if(active)setRegister(current)
@@ -102,9 +118,33 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
     return ()=>{active=false}
   },[])
   async function load(db:SupabaseClient,request:number){
+    const version=++loadVersion.current
     const result=await readRegister(db,live)
-    if(operation.current===request)setRegister(result)
+    if(operation.current===request&&loadVersion.current===version)setRegister(result)
   }
+  const connectedEmail=register?.email
+  useEffect(()=>{
+    if(!desk||!client||!connectedEmail||busy)return
+    let active=true
+    async function reconcile(){
+      if(!client||refreshingInBackground.current||document.visibilityState!=='visible')return
+      const request=operation.current
+      const version=++loadVersion.current
+      refreshingInBackground.current=true
+      try{
+        const next=await readRegister(client,live)
+        if(active&&operation.current===request&&loadVersion.current===version)setRegister(next)
+      }catch{
+        if(active&&operation.current===request&&loadVersion.current===version){
+          setRegister(undefined)
+          setNotice('Access could not be verified. Sign in again to reopen the notebook.')
+          await client.auth.signOut({scope:'local'}).catch(()=>{})
+        }
+      }finally{refreshingInBackground.current=false}
+    }
+    const interval=window.setInterval(()=>void reconcile(),30000)
+    return ()=>{active=false;window.clearInterval(interval)}
+  },[client,connectedEmail,desk,live,busy])
   async function signIn(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(!client||busy)return
@@ -122,24 +162,41 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
       setNotice(error instanceof Error?error.message:'Staging sign-in failed.')
     }finally{setBusy(false)}
   }
+  async function sendRecovery(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(!client||busy)return
+    const address=String(new FormData(event.currentTarget).get('email')).trim().toLowerCase()
+    const redirect=new URL(location.pathname,location.origin)
+    redirect.searchParams.set('recover','1')
+    setBusy(true)
+    try{
+      await client.auth.resetPasswordForEmail(address,{redirectTo:redirect.href})
+    }finally{
+      setNotice('If the address is eligible, a recovery link will be sent. Open it in this browser.')
+      setBusy(false)
+    }
+  }
   async function activate(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
-    if(!client||!invite||busy)return
+    if(!client||(!invite&&!recovery)||busy)return
     const data=new FormData(event.currentTarget)
     const password=String(data.get('password'))
     if(password!==data.get('confirm')){setNotice('Passwords must match.');return}
     setBusy(true);setNotice('')
     try{
-      const verified=await client.auth.verifyOtp({token_hash:invite,type:'invite'})
-      if(verified.error||!verified.data.user)throw new Error('The invitation is invalid or has expired.')
+      if(invite){
+        const verified=await client.auth.verifyOtp({token_hash:invite,type:'invite'})
+        if(verified.error||!verified.data.user)throw new Error('The invitation is invalid or has expired.')
+      }
       const updated=await client.auth.updateUser({password})
       if(updated.error)throw new Error('Could not set the account password.')
       history.replaceState(null,'',location.pathname+location.search)
       setInvite(null)
+      setRecovery(false)
       await load(client,++operation.current)
     }catch(error){
-      await client.auth.signOut({scope:'local'}).catch(()=>{})
-      setNotice(error instanceof Error?error.message:'Account activation failed.')
+      if(!recovery)await client.auth.signOut({scope:'local'}).catch(()=>{})
+      setNotice(error instanceof Error?error.message:'Could not set the password.')
     }finally{setBusy(false)}
   }
   async function refresh(){
@@ -154,24 +211,32 @@ export default function Staging({desk=false,live=false}:{desk?:boolean;live?:boo
     operation.current++;setRegister(undefined)
     if(client)await client.auth.signOut({scope:'local'}).catch(()=>{})
   }
+  if(desk&&register&&client)return <ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
+    reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}
+    status={notice} refresh={refresh} logout={logout} busy={busy}/>
   return <>
     <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">C</span>Centurian Next</div><strong>{live?'Work Management':desk?'Connected staging desk':'Read-only staging'}</strong></header>
     <main className={desk&&register?'connected-main':'staging-main'}>
       <h1>{live?'Task notebook':'Staging task notebook'}</h1>
       {setup?<p role="status">{setup}</p>:register?<>
         <div className="button-pair"><button type="button" disabled={busy} onClick={refresh}>Refresh tasks</button><button type="button" onClick={logout}>Sign out</button></div>
-        {desk&&client?<ConnectedDesk key={register.email} db={client} origin={origin.current} register={register}
-          reload={async()=>{const request=operation.current;await load(client,request)}} notice={setNotice}/>:<RegisterView register={register}/>}
-      </>:invite?<form className="staging-login" onSubmit={activate}>
-        <h2>Activate your account</h2>
+        <RegisterView register={register}/>
+      </>:(invite||recovery)?<form className="staging-login" onSubmit={activate}>
+        <h2>{recovery?'Set a new password':'Activate your account'}</h2>
         <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} required/></label>
         <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" minLength={12} required/></label>
-        <button type="submit" className="primary" disabled={busy}>Activate account</button>
+        <button type="submit" className="primary" disabled={busy}>{recovery?'Set password':'Activate account'}</button>
+      </form>:requestReset?<form className="staging-login" onSubmit={sendRecovery}>
+        <h2>Reset your password</h2>
+        <label>Email<input name="email" type="email" autoComplete="username" required/></label>
+        <button type="submit" className="primary" disabled={busy}>Send recovery link</button>
+        <button type="button" onClick={()=>{setRequestReset(false);setNotice('')}}>Back to sign in</button>
       </form>:<form className="staging-login" onSubmit={signIn}>
         <p>{live?'Sign in with your existing Centurian account.':'Use an account from the isolated staging project.'}</p>
         <label>Email<input name="email" type="email" autoComplete="username" required/></label>
         <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
         <button type="submit" className="primary" disabled={busy}>{busy?'Signing in…':live?'Sign in':'Sign in to staging'}</button>
+        {live&&<button type="button" onClick={()=>{setRequestReset(true);setNotice('')}}>Forgot password?</button>}
       </form>}
       {notice&&<p role="alert">{notice}</p>}
     </main>
