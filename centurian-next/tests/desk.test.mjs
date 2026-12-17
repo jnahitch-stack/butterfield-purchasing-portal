@@ -680,7 +680,29 @@ try {
   assert.equal(calls.filter(([,path])=>path==='/rest/v1/tasks').length,2)
   active=true
   await page.goto(url+'/?mode=desk-staging')
+  await page.evaluate(key=>{
+    const filter={person:'',workspace:'',department:'',status:'',deadline:'',search:''}
+    localStorage.setItem(key,JSON.stringify([
+      {id:'tasks',name:'My Notebook',mode:'automatic',references:[],filter,desktop:{x:28,y:26,w:505,h:570},z:1,collapsed:false},
+      {id:'existing-pad',name:'Existing private pad',mode:'manual',references:['filler0'],filter,
+        desktop:{x:560,y:26,w:350,h:310},z:2,collapsed:false}
+    ]))
+  },'centurian-next-stage-layout:'+remote+':'+staff)
   await signIn()
+  const existingPad=page.getByRole('region',{name:'Existing private pad',exact:true})
+  await existingPad.getByRole('button',{name:'Edit Filler 0',exact:true}).waitFor()
+  const padOptions=existingPad.getByLabel('Notepad options for Existing private pad')
+  await padOptions.click()
+  await existingPad.getByRole('button',{name:'Sharing settings',exact:true}).click()
+  const visibility=existingPad.getByRole('combobox',{name:'Visibility',exact:true})
+  assert.equal(await visibility.inputValue(),'private')
+  await visibility.click()
+  assert.equal(await visibility.evaluate(node=>node===document.activeElement),true,'pointer opens the private pad selector without starting a drag')
+  await page.keyboard.press('Escape')
+  await visibility.selectOption('shared')
+  await existingPad.getByRole('combobox',{name:'Department',exact:true}).selectOption('General')
+  assert.equal(await existingPad.getByRole('button',{name:'Save sharing',exact:true}).isEnabled(),true)
+  await padOptions.click()
   const notebook=page.getByRole('region',{name:'My Notebook',exact:true})
   await notebook.getByRole('checkbox',{name:'Complete Original child'}).click()
   await notebook.getByRole('checkbox',{name:'Reopen Original child'}).waitFor()

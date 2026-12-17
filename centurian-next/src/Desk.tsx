@@ -182,7 +182,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
             data-pad={pad.id} data-colour={pad.colour||'neutral'} style={{ ...padStyle(pad.colour),left: rect.x, top: rect.y, width: rect.w, height: rect.h,
               zIndex: geometry.live?.pad===pad.id ? stacking.length+1 : stacking.indexOf(pad.id)+1 }}>
             <header className="pad-header" onPointerDown={event => {
-              if (event.target instanceof Element && event.target.closest('input,button,summary')) return
+              if (event.target instanceof Element && event.target.closest('input,button,details')) return
               begin(event, 'move')
             }}>
               <button type="button" className="pad-grip" aria-label={'Move notepad '+pad.name} title="Drag or use arrow keys"
