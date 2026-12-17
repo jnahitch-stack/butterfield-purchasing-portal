@@ -6,7 +6,7 @@ export type Status = 'Open' | 'Complete'
 export type Filter = { person: string; workspace: string; department: string; status: string; deadline: string; search: string; priority?: string }
 export type Event = { id: string; task: string; text: string; at: string; kind: 'edit' | 'assignment' | 'mention' | 'follow-up' | 'escalation' | 'review'; read?: boolean }
 export type Message = { id: string; author: string; text: string; task?: string; at?:string; attachments?:string[] }
-export type Task = { id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; completedAt?: string; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[]; unreadDiscussion?:boolean; messageCount?:number; fileCount?:number }
+export type Task = { locked?:boolean; id: string; text: string; owner: Person; requester: Person; department: string; workspace: string; due: string; done: boolean; completedAt?: string; rawStatus?: string; priority?: Priority; parent?: string; programme?: boolean; discussion: Message[]; unreadDiscussion?:boolean; messageCount?:number; fileCount?:number }
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Pad = { collaborative?: boolean; id: string; name: string; mode: 'manual' | 'automatic'; references: string[]; filter: Filter; desktop: Rect; mobile?: Rect; z: number; collapsed: boolean; colour?: PadColour; workspace?:string; urgent?:boolean; planDate?:string }
 export type State = { tasks: Record<string, Task>; pads: Pad[]; events: Event[]; chats: Record<string, Message[]>; scope: Scope; filters: Filter; focus?: string; folded: string[]; directory?: Directory; completion?:CompletionPreference }
@@ -97,7 +97,7 @@ export function taskTree(state: State, pad: Pad, now=Date.now(),expandReferences
   else for (const task of tasks) if (matches(state, task, pad.filter)) orderedIds.add(task.id)
   const matched = new Set([...orderedIds].filter(key => {
     const task = state.tasks[key]
-    return task && (pad.mode==='automatic'&&pad.filter.status==='Complete'||completionVisible(state,task,now)) && ((pad.collaborative&&state.scope==='My Work')||inScope(task, state.scope)) && matches(state, task, state.filters)
+    return task && (!task.locked||state.scope==='My Work'&&!state.filters.department&&!state.filters.person) && (pad.mode==='automatic'&&pad.filter.status==='Complete'||completionVisible(state,task,now)) && ((pad.collaborative&&state.scope==='My Work')||inScope(task, state.scope)) && matches(state, task, state.filters)
   }))
   const included = new Set(matched)
   for (const key of matched) {

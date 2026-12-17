@@ -307,3 +307,7 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .admin-view details{padding:.4rem 0}
 .private-capture{align-self:center;display:flex;align-items:center;gap:.25rem;font-size:.75rem;white-space:nowrap}
 .notebook-sharing form,.notebook-sharing fieldset{display:grid;gap:.35rem}
+.desk-view>.notebook-sharing{padding:var(--space-2) var(--space-5);background:var(--surface);overflow:auto;max-height:45vh;flex:none}
+.desk-view>.notebook-sharing form{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}
+.desk-view>.notebook-sharing label{font-size:12px}
+.pad-settings:has(.notebook-sharing)>div{max-height:min(55vh,360px);overflow:auto}

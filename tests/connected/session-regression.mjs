@@ -71,7 +71,7 @@ const server=createServer(async (request,response)=>{
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 const url='http://127.0.0.1:'+server.address().port+'/?mode=staging'
-const browser=await chromium.launch({args:['--no-sandbox']})
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']})
 async function pageFor(role,{clock=false}={}){
   const context=await browser.newContext()
   const page=await context.newPage()
@@ -143,7 +143,11 @@ try{
     await pageB.getByRole('button',{name:'Close task details',exact:true}).click()
   })
   await test('connected personal notebook context captures with the same workspace without moving existing tasks',async()=>{
-    await pageA.getByRole('button',{name:'New notepad',exact:true}).click()
+    // Exercise a pre-existing browser-local plan with workspace bindings.
+    await pageA.getByRole('button',{name:'New daily plan',exact:true}).click()
+    const title=pageA.getByLabel('Rename Daily plan',{exact:true})
+    await title.fill('Untitled notebook')
+    await title.press('Enter')
     const pad=pageA.getByRole('region',{name:'Untitled notebook',exact:true})
     await pad.getByLabel('Notepad options for Untitled notebook').click()
     await pad.getByRole('combobox',{name:'Workspace for new actions',exact:true}).selectOption(space)
@@ -407,8 +411,8 @@ try{
     const book=randomUUID(),shared=randomUUID(),secret=randomUUID(),child=randomUUID()
     const legacyAccess=result(await member.client.from('tasks').select('id').eq('id',task),'existing task visibility before notebook changes')
     sql(`update public.task_members set view_departments='{}',edit_departments='{}' where email='${nonmember.email}';`)
-    const settings={p_id:book,p_name:'Connected collaborative notebook',p_shared:true,p_department:'General',p_colleagues:[],p_adopt:[]}
-    result(await owner.client.rpc('configure_notepad',settings),'share notebook with department')
+    const settings={p_id:book,p_name:'Connected collaborative notebook',p_shared:true,p_departments:['General'],p_confidential:false,p_business:false,p_revision:-1,p_confirm:true,p_colleagues:[],p_adopt:[]}
+    result(await owner.client.rpc('save_pad',settings),'share notebook with department')
     async function visible(role,id){
       return result(await role.client.from('tasks').select('id,owner,updated_at').eq('id',id).maybeSingle(),'read authorized notebook task')
     }
@@ -435,7 +439,7 @@ try{
     const version=(await visible(member,shared)).updated_at
     result(await member.client.rpc('write_notepad_task',{p_id:shared,p_version:version,p_changes:{description:'Colleague updated the action'}}),'collaborate on unallocated action')
     assert.ok((await nonmember.client.rpc('write_notepad_task',{p_id:shared,p_version:version,p_changes:{description:'Denied'}})).error)
-    assert.ok((await member.client.rpc('configure_notepad',{...settings,p_shared:false})).error)
+    assert.ok((await member.client.rpc('save_pad',{...settings,p_shared:false})).error)
     assert.ok((await owner.client.rpc('beta_link_legacy_task',{p_task:shared,p_project:space,p_updated:(await visible(owner,shared)).updated_at})).error)
     const privatePath=secret+'/cn-upload/'+owner.id+'/privacy.txt'
     result(await owner.client.storage.from('task-evidence').upload(privatePath,Buffer.from('private')),'upload authorized private evidence')
@@ -445,19 +449,17 @@ try{
     assert.deepEqual(result(await member.client.from('centurian_messages').select('id,body').eq('task_id',secret),'hide private discussion'),[])
     const counts=result(await member.client.rpc('task_discussion_summary'),'privacy scoped count')
     assert.equal(counts.some(row=>row.task_id===secret||row.task_id===child),false)
-    result(await owner.client.rpc('write_notepad_task',{p_id:secret,p_version:(await visible(owner,secret)).updated_at,
-      p_changes:{owner:member.email}}),'explicitly authorize assignee')
-    assert.equal((await visible(member,secret)).id,secret)
-    result(await member.client.storage.from('task-evidence').download(privatePath),'explicit assignee can download published evidence')
-    assert.equal(await visible(member,child),null)
-    result(await owner.client.rpc('configure_notepad',{...settings,p_department:null,p_shared:false}),'revoke department access')
+    assert.ok((await owner.client.rpc('write_notepad_task',{p_id:secret,p_version:(await visible(owner,secret)).updated_at,
+      p_changes:{owner:member.email}})).error)
+    assert.equal(await visible(member,secret),null)
+    result(await member.client.rpc('write_notepad_task',{p_id:shared,p_version:(await visible(member,shared)).updated_at,
+      p_changes:{owner:member.email}}),'self allocate')
+    assert.equal((await visible(owner,shared)).owner,member.email)
+    result(await owner.client.rpc('save_pad',{...settings,p_revision:1,p_departments:[],p_colleagues:[nonmember.email]}),'replace audience')
     assert.equal(await visible(member,shared),null)
+    assert.equal((await visible(nonmember,shared)).owner,member.email)
     await pageB.getByRole('button',{name:'Refresh tasks',exact:true}).click()
     await pad.waitFor({state:'hidden'})
-    assert.equal((await visible(member,secret)).id,secret)
-    result(await owner.client.rpc('write_notepad_task',{p_id:secret,p_version:(await visible(owner,secret)).updated_at,
-      p_changes:{owner:null}}),'revoke personal access')
-    assert.equal(await visible(member,secret),null)
     assert.ok((await member.client.storage.from('task-evidence').download(privatePath)).error)
     assert.deepEqual(result(await member.client.from('tasks').select('id').eq('id',task),'existing task visibility after notebook changes'),legacyAccess)
     sql(`update public.task_members set view_departments=array['General'],edit_departments=array['General'] where email='${nonmember.email}';`)
@@ -469,6 +471,16 @@ try{
     const editor=await pageFor(owner),viewer=await pageFor(member)
     const pad=editor.getByRole('region',{name,exact:true})
     const viewerPad=viewer.getByRole('region',{name,exact:true})
+    editor.on('dialog',dialog=>dialog.accept())
+    const approve=async()=>{
+      const requests=result(await roles.admin.client.rpc('pending_conversions'),'admin requests')
+      assert.equal(requests.length,1)
+      const args={p_token:requests[0].token}
+      assert.ok((await owner.client.rpc('apply_conversion',args)).error)
+      result(await roles.admin.client.rpc('apply_conversion',args),'admin conversion')
+      assert.ok((await roles.admin.client.rpc('apply_conversion',args)).error)
+      await editor.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    }
     const options=pad.getByLabel('Notepad options for '+name)
     async function settings(){
       await options.click()
@@ -477,8 +489,11 @@ try{
     try{
       await editor.getByRole('textbox',{name:'New notepad name',exact:true}).fill(name)
       await editor.getByRole('button',{name:'New notepad',exact:true}).click()
+      await editor.getByLabel('Private notebook',{exact:true}).check()
+      await editor.getByRole('button',{name:'Create notepad',exact:true}).click()
       const writer=pad.getByRole('textbox',{name:'Write in '+name,exact:true})
       for(const action of [selected,retained]){
+        if(action===retained)await pad.getByLabel('Private',{exact:true}).check()
         await writer.fill(action)
         await writer.press('Enter')
         await pad.getByRole('button',{name:'Edit '+action,exact:true}).waitFor()
@@ -494,11 +509,13 @@ try{
       await editor.keyboard.press('Escape')
       await visibility.selectOption('shared')
       await pad.getByRole('listbox',{name:'Colleagues',exact:true}).selectOption(member.email)
-      await pad.getByRole('checkbox',{name:selected,exact:true}).check()
-      assert.equal(await pad.getByRole('checkbox',{name:retained,exact:true}).isChecked(),false)
+      await pad.getByRole('combobox',{name:'Department',exact:true}).selectOption('')
+      assert.ok(originals.every(t=>t.owner===owner.email))
       const save=pad.getByRole('button',{name:'Save sharing',exact:true})
       await save.click()
       await save.waitFor({state:'hidden'})
+      assert.deepEqual(result(await member.client.from('tasks').select('id').in('id',originals.map(t=>t.id)),'pending stays private'),[])
+      await approve()
       await viewer.getByRole('button',{name:'Refresh tasks',exact:true}).click()
       await viewerPad.getByRole('button',{name:'Edit '+selected,exact:true}).waitFor()
       assert.equal(await viewerPad.getByRole('button',{name:'Edit '+retained,exact:true}).count(),0)
@@ -530,6 +547,7 @@ try{
       await visibility.selectOption('private')
       await save.click()
       await save.waitFor({state:'hidden'})
+      await approve()
       await viewer.getByRole('button',{name:'Refresh tasks',exact:true}).click()
       await viewerPad.waitFor({state:'hidden'})
     }finally{
@@ -537,6 +555,49 @@ try{
       await editor.context().close()
       await viewer.context().close()
     }
+  })
+  await test('Manager mapping, personal tabs, department totals, allocation and revocation',async()=>{
+    const book=randomUUID(),entry=randomUUID(),hidden=randomUUID()
+    sql(`insert into centurian_internal.reporting values ('${owner.email}','${member.email}');
+      insert into public.task_departments(name) values ('Field') on conflict do nothing;
+      update public.task_members set view_departments=array['Field'],edit_departments='{}' where email='${nonmember.email}'`)
+    const settings={p_id:book,p_name:'Manager review',p_revision:-1,p_shared:false,p_business:false,
+      p_confidential:false,p_departments:[],p_colleagues:[],p_adopt:[],p_confirm:true}
+    const save=changes=>owner.client.rpc('save_pad',{...settings,...changes})
+    result(await save({}),'business notebook')
+    for(const id of [entry,hidden])result(await owner.client.rpc('write_notepad_task',{p_id:id,p_book:book,
+      p_description:id===entry?'Review outstanding':'Restricted review',p_department:'Field',p_private:id===hidden}),'create action')
+    const read=async role=>result(await role.client.from('tasks').select('id,updated_at,owner').eq('collaborative_notepad',book),'read actions')
+    assert.deepEqual(await read(roles.admin),[])
+    assert.deepEqual(await read(nonmember),[])
+    const rows=await read(member)
+    assert.deepEqual(rows.map(t=>t.id),[entry])
+    assert.equal(rows[0].owner,owner.email)
+    result(await owner.client.rpc('write_notepad_task',{p_id:entry,p_version:rows[0].updated_at,
+      p_changes:{owner:member.email,priority:'Urgent',due:'2020-01-01'}}),'cross department allocation')
+    const reviewer=await pageFor(member)
+    const pad=reviewer.getByRole('region',{name:'Manager review',exact:true})
+    await pad.getByRole('button',{name:'Edit Review outstanding',exact:true}).waitFor()
+    await reviewer.getByLabel('View',{exact:true}).selectOption('dField')
+    await reviewer.getByText('Field · 1 outstanding · 0 unallocated · 1 urgent · 1 overdue',{exact:true}).click()
+    const rects=await reviewer.locator('.desk .notepad:visible').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()))
+    assert.ok(rects.length>=2)
+    for(const [i,a] of rects.entries())for(const b of rects.slice(i+1))
+      assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)
+    if(process.env.PAD_SCREENSHOT)await reviewer.screenshot({path:process.env.PAD_SCREENSHOT})
+    await reviewer.getByRole('button',{name:/Me · 1 outstanding/}).click()
+    await pad.getByLabel('Minimise Manager review',{exact:true}).click()
+    await reviewer.getByLabel('Restore Manager review',{exact:true}).hover()
+    await reviewer.locator('.minimised-preview:visible').getByText('Review outstanding',{exact:true}).waitFor()
+    await reviewer.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    await reviewer.getByLabel('Restore Manager review',{exact:true}).click()
+    assert.ok((await save({p_revision:1,p_confidential:true,p_confirm:false})).error)
+    result(await save({p_revision:1,p_confidential:true}),'private notebook')
+    assert.deepEqual(await read(member),[])
+    assert.deepEqual(await read(roles.admin),[])
+    await reviewer.getByRole('button',{name:'Refresh tasks',exact:true}).click()
+    await pad.waitFor({state:'hidden'})
+    await reviewer.context().close()
   })
   await test('Inbox renders notifications beyond the first REST page',async()=>{
     sql(`insert into public.task_notifications(task_id,recipient) select '${task}','${member.email}' from generate_series(1,105);`)

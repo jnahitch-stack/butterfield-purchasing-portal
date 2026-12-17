@@ -1,0 +1,14 @@
+
+> test:database
+> node tests/project-spaces.database.mjs
+
+Database regression passed: storage RLS, rollback, retry, replies, unread cursors, task/subtask linkage, completion and membership removal.
+NB-01 notebook persistence, permission and rollback regression passed.
+Quick Work database regression passed.
+Pre-construction data regression passed.
+Transaction rollback and pre-upgrade equality passed
+Before/after equality (tasks, members, departments, administrators, personnel, messages, users, pads) [
+  24, 4, 5, 1,
+   1, 3, 5, 2
+]
+Collaborative notebook and private task SQL fixture regression passed.

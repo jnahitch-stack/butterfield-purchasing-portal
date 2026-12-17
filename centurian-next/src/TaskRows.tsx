@@ -64,7 +64,7 @@ function TaskText({ task, update,completed }: { task: Task; update: RowActions['
       if (event.key === 'Escape') setDraft(undefined)
     }}/>
   return <button className={'task-text ' + (completed ? 'done' : '')} type="button" onClick={() => setDraft(task.text)}
-    aria-label={'Edit ' + task.text}>{task.text}</button>
+    aria-label={'Edit ' + task.text}>{task.locked&&<span title="Private">🔒 </span>}{task.text}</button>
 }
 
 function RowMenu({ state, task, pad, previous, next, actions, register }: {

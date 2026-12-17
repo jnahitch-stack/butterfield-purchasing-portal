@@ -12,6 +12,7 @@ type DeskProps = {
   commit: (state: State, message: string) => void
   capture: (pad: Pad, lines: string[], parent?: string, privateTask?:boolean) => { remainder: string; outside?: string } | Promise<{ remainder: string; outside?: string }>
   actions: Omit<RowActions, 'child' | 'drag'>
+  startPad?:(pad:Pad)=>void
   sharing?: (pad:Pad)=>ReactNode
   message: (text: string) => void
 }
@@ -21,7 +22,7 @@ export function layoutFor(pad: Pad, index: number, mobile: boolean, width: numbe
   return constrain(existing, width)
 }
 
-export function Desk({ state, mobile, setState, commit, capture, actions, message, sharing }: DeskProps) {
+export function Desk({ state, mobile, setState, commit, capture, actions, message, sharing, startPad }: DeskProps) {
   const desk = useRef<HTMLDivElement>(null)
   const name = useRef<HTMLInputElement>(null)
   const restoreFocus = useRef<string | undefined>(undefined)
@@ -41,6 +42,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
   const [saving, setSaving] = useState<string>()
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [savedOutside, setSavedOutside] = useState<Record<string,string|undefined>>({})
+  const viewKey=JSON.stringify([state.scope,state.filters,width,mobile])
+  const [placements,setPlacements]=useState<{key:string;rects:Record<string,Rect>}>({key:'',rects:{}})
   const geometry = usePadGesture()
   const movement = useTaskGesture(() => message('Drag cancelled.'))
   useEffect(() => {
@@ -76,6 +79,10 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     commit({ ...state, pads: state.pads.map(item => item.id === pad.id ? { ...item, ...changes } : item) }, label)
   }
   function place(pad: Pad, rect: Rect) {
+    if(reflow){
+      setPlacements(current=>({key:viewKey,rects:{...(current.key===viewKey?current.rects:{}),[pad.id]:rect}}))
+      return
+    }
     update(pad, { [mobile ? 'mobile' : 'desktop']: rect, z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }, 'Notepad layout saved.')
   }
   function create(label: string, planDate?:string) {
@@ -88,6 +95,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     const pad: Pad = { id: padId, name: label, planDate, mode: 'manual', references: [], filter: emptyFilter(), colour: padColours[state.pads.length % padColours.length],
       desktop, ...(mobile ? { mobile: { ...desktop, w: width - 12 } } : {}), collapsed: false,
       z: Math.max(0, ...state.pads.map(item => item.z)) + 1 }
+    if(startPad&&!planDate){startPad(pad);return}
     pending.current = padId
     commit({ ...state, pads: [...state.pads, pad], focus: undefined }, 'Notepad created.')
   }
@@ -119,6 +127,10 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 <button type="submit" disabled={Boolean(saving)} aria-label={'Add action in '+pad.name}><Plus size={17} aria-hidden="true"/></button>
               </form>
   }
+  const reflow=Boolean(startPad)&&!state.focus&&(state.scope!=='My Work'||Object.values(state.filters).some(Boolean))
+  const shown=reflow?state.pads.filter(p=>!p.collapsed&&taskTree(state,p,now).matched.size):state.pads
+  const columns=mobile?1:Math.max(1,Math.floor(width/410))
+  const cellWidth=Math.floor(width/columns)
   const stacking=[...state.pads].sort((a,b)=>a.z-b.z).map(pad=>pad.id)
   return <>
     <div className="desk-tools">
@@ -155,9 +167,9 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     <div className="desk-scroll" aria-label="Notebook desk">
       <div className={'desk'+(state.focus?' focused':'')} ref={desk}>
         {!state.pads.length && <p className="empty-desk">Create a notepad to start writing.</p>}
-        {state.pads.map((pad, index) => {
+        {shown.map((pad, index) => {
           if (pad.collapsed || (state.focus && state.focus !== pad.id)) return null
-          const initial = layoutFor(pad, index, mobile, width)
+          const initial = reflow?(placements.key===viewKey&&placements.rects[pad.id])||{x:index%columns*cellWidth,y:Math.floor(index/columns)*432,w:cellWidth-10,h:420}:layoutFor(pad, index, mobile, width)
           const rect = geometry.live?.pad === pad.id ? geometry.live.rect : initial
           const tree = taskTree(state, pad,now)
           const rowActions: RowActions = {

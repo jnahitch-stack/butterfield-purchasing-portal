@@ -1,0 +1,4 @@
+> test:browser
+> node tests/project-spaces.browser.mjs
+
+Project Spaces browser regression passed.

@@ -414,6 +414,7 @@ try {
   const page=await pageFor({viewport:{width:1440,height:900},reducedMotion:'reduce'})
   const harbour=notebook(page,'Harbour Retail'),quotes=notebook(page,'Quotes'),site=notebook(page,'Site delivery')
   if(output)await page.screenshot({path:output+'/after-desktop.png'})
+  await page.waitForFunction(()=>localStorage.getItem("centurian-next-cn01-v1"))
   const original=await state(page)
   const palette=harbour.getByRole('button',{name:'Colour for Harbour Retail',exact:true})
   const measureContrast=()=>page.evaluate(()=> {

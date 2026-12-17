@@ -374,7 +374,7 @@ await reset();
 await db.exec("alter table auth.users add column email text; update auth.users set email='member@butterfieldsigns.co.uk' where id='"+member+"';");
 await db.exec("insert into public.task_departments(name) values ('Estimating'),('Procurement'),('Purchasing') on conflict do nothing");
 await db.query("update public.task_members set view_departments=array['General','Estimating','Procurement'] where email=$1",[email('member')]);
-for(const name of readdirSync(migrations).filter(name=>name>='20261215101500').sort()){
+for(const name of readdirSync(migrations).filter(name=>name>='20261215101500'&&!name.endsWith('_pad_access.sql')).sort()){
   await reset();
   await db.exec(readFileSync(new URL(name,migrations),'utf8'));
 }
@@ -389,7 +389,45 @@ assert.deepEqual(await rows("select id,owner from public.tasks where id in ($1,$
 await asUser(admin,'admin');
 assert.deepEqual(await rows("select id from public.tasks where id=$1",[restricted]),[]);
 await asUser(member,'member');
-await db.query("select public.configure_notepad($1,'Regression pad',false,null,'{}','{}')",[notebook]);
+const legacyPad=uuid(220)
+await db.query("select public.configure_notepad($1,'Legacy',false,null,'{}','{}')",[legacyPad])
+for(let i=0;i<9;i++)await db.query("select public.write_notepad_task($1,$2,null,'General',$3,$4)",[uuid(221+i),legacyPad,'Legacy '+i,i===0])
+await reset()
+await db.query("insert into public.task_personnel(display_name,email) values ('Reviewer',$1)",[email('outsider')])
+const snapshot=async()=>Promise.all(['tasks','task_members','task_departments','task_admins','task_personnel','centurian_messages','auth.users','collaborative_notepads'].map(async table=>{
+  const data=await rows('select '+(table==='collaborative_notepads'?'id,name,owner_id,department,shared,colleagues':'*')+' from '+table)
+  return data.map(row=>JSON.stringify(row)).sort()
+}))
+const before=await snapshot()
+const upgrade=readFileSync(new URL('20261217150000_pad_access.sql',migrations),'utf8')
+await db.exec(upgrade.replace(/commit;\s*$/i,'rollback;'))
+assert.deepEqual(await snapshot(),before)
+assert.equal((await rows("select to_regclass('centurian_internal.reporting') as installed"))[0].installed,null)
+console.log('Transaction rollback and pre-upgrade equality passed')
+await db.exec(upgrade)
+assert.deepEqual(await snapshot(),before)
+console.log('Before/after equality (tasks, members, departments, administrators, personnel, messages, users, pads)',before.map(r=>r.length))
+await db.query("insert into centurian_internal.reporting values ($1,$2)",[email('member'),email('outsider')])
+for(const [user,name] of [[outsider,'outsider'],[admin,'admin']]){
+  await asUser(user,name)
+  assert.deepEqual(await rows('select id from public.collaborative_notepads where id=$1',[legacyPad]),[])
+  assert.deepEqual(await rows('select id from public.tasks where collaborative_notepad=$1 or id=$2',[legacyPad,restricted]),[])
+}
+await asUser(member,'member')
+await assert.rejects(db.query("select public.configure_notepad($1,'Bypass',true,'General','{}','{}')",[legacyPad]))
+const localAction=uuid(260),unselected=uuid(261)
+for(const key of [localAction,unselected])await db.query("insert into public.tasks(id,description,department,owner,project) values ($1,'Local action','General',$2,'Standalone')",[key,email('member')])
+await db.query("select public.save_pad($1,'Registered',true,false,array['General'],'{}',false,-1,true,array[$2::uuid])",[uuid(262),localAction])
+assert.deepEqual(await rows('select id from public.tasks where collaborative_notepad=$1',[uuid(262)]),[{id:localAction}])
+assert.equal((await rows('select collaborative_notepad from public.tasks where id=$1',[unselected]))[0].collaborative_notepad,null)
+await db.query("select public.save_pad($1,'Business',true,false,array['General','Commercial'],'{}',false,-1,true,'{}')",[uuid(250)])
+await db.query("select public.save_pad($1,'Business',true,false,'{}','{}',true,1,true,'{}')",[uuid(250)])
+await asUser(admin,'admin')
+assert.equal((await rows('select id from public.collaborative_notepads where id=$1',[uuid(250)])).length,1)
+await asUser(member,'member')
+assert.equal((await rows("select public.save_pad($1,'Regression pad',false,true,'{}','{}',false,0,true,'{}') result",[notebook]))[0].result,'pending')
+await asUser(admin,'admin')
+await db.query('select public.apply_conversion(token) from public.pending_conversions()')
 await asUser(outsider,'outsider');
 assert.deepEqual(await rows("select id from public.tasks where id=$1",[collaborative]),[]);
 await reset();
