@@ -288,3 +288,20 @@ button.chip:hover:not(:disabled){border-color:var(--control-line)}
 .workspace-collaboration .workspace-threads{margin-top:.4rem;background:var(--surface-soft)}
 .workspace-threads summary{cursor:pointer;font-weight:650;color:var(--accent-hover)}
 .workspace-threads ul{max-height:11rem;overflow:auto}
+
+.minimised-pads{position:sticky;bottom:0;z-index:5;display:flex;gap:.45rem;overflow-x:auto;flex-shrink:0;padding:.45rem .7rem;background:var(--surface,#fff);border-top:1px solid var(--line,#dce3ed)}
+.minimised-pad{flex:none;max-width:15rem}
+.minimised-pad button{display:flex;align-items:center;gap:.45rem;width:100%;background:var(--pad-header)}
+.minimised-pad button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.minimised-pad small,.minimised-pad svg{flex:none}
+.minimised-pad svg{color:#991b34}
+.minimised-preview{display:none;position:fixed;bottom:3.2rem;left:.7rem;max-width:min(24rem,calc(100vw - 1.4rem));padding:.55rem .85rem;border:1px solid var(--line,#dce3ed);border-radius:.6rem;background:var(--pad-paper);box-shadow:var(--shadow-float);pointer-events:none;overflow-wrap:anywhere}
+.minimised-preview ul{margin:0;padding-left:1.1rem}
+.minimised-preview p{margin:.2rem 0}
+.minimised-pad:focus-within .minimised-preview:not([hidden]){display:block}
+@media (hover:hover){.minimised-pad:hover .minimised-preview:not([hidden]){display:block}}
+.admin-view{overflow:auto;min-height:0}
+.admin-view section{margin-block:1rem}
+.admin-view form,.admin-view fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;padding:.55rem}
+.admin-view fieldset[aria-label="Administration controls"]{display:block}
+.admin-view details{padding:.4rem 0}

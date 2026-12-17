@@ -1,13 +1,14 @@
-import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, Inbox, Search } from 'lucide-react'
+import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, Inbox, Search, Shield } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Avatar } from './Design'
 
-export type View = 'My Work' | 'Meetings' | 'Workspaces' | 'Inbox'
+export type View = 'My Work' | 'Meetings' | 'Workspaces' | 'Inbox' | 'Admin'
 const navigation = [
   {name:'My Work',route:'work',Icon:BookOpen},
   {name:'Meetings',route:'meetings',Icon:CalendarDays},
   {name:'Workspaces',route:'workspaces',Icon:BriefcaseBusiness},
-  {name:'Inbox',route:'inbox',Icon:Inbox}
+  {name:'Inbox',route:'inbox',Icon:Inbox},
+  {name:'Admin',route:'admin',Icon:Shield}
 ] as const
 
 function readLocation(){
@@ -37,15 +38,15 @@ export function useNavigation(){
   return {route,navigate}
 }
 
-export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,modeLabel,searchResults,children}:{
+export function ApplicationShell({view,navigate,identity,search,setSearch,unread,status,controls,modeLabel,searchResults,admin,children}:{
   view:View;navigate:(view:View)=>void;identity:string;search:string;setSearch:(value:string)=>void;
-  unread:number;status:ReactNode;controls?:ReactNode;modeLabel?:string;searchResults?:{id:string;label:string;open:()=>void}[];children:ReactNode
+  admin?:boolean;unread:number;status:ReactNode;controls?:ReactNode;modeLabel?:string;searchResults?:{id:string;label:string;open:()=>void}[];children:ReactNode
 }){
   return <>
     <header className="topbar">
       <div className="brand"><span className="brand-mark" aria-hidden="true">C</span><div><strong>Centurian</strong><span className="next-label">Next</span></div></div>
       <nav aria-label="Primary">
-        {navigation.map(({name,Icon})=><button type="button" key={name} aria-current={view===name?'page':undefined}
+        {navigation.filter(item=>item.name!=='Admin'||admin).map(({name,Icon})=><button type="button" key={name} aria-current={view===name?'page':undefined}
           onClick={()=>navigate(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
       </nav>
       <div className="shell-controls"><label className="shell-search"><Search size={17} aria-hidden="true"/>

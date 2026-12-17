@@ -45,7 +45,7 @@ export async function createStagingClient(live=false): Promise<{db:SupabaseClien
     throw new Error('The Calm Lake database configuration is invalid.')
   }
   const db=createClient(config.url,config.publishableKey,{
-    auth:{persistSession:live,autoRefreshToken:live,detectSessionInUrl:false},
+    auth:{persistSession:live,autoRefreshToken:live,detectSessionInUrl:false,flowType:'pkce'},
     global:{fetch:(input,init)=>fetch(input,{...init,redirect:'error'})}
   })
   return {db,origin:config.url}

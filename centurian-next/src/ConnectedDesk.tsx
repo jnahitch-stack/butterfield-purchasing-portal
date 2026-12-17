@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ConnectedDiscussion, ConnectedInbox, ConnectedTaskHistory, ConnectedWorkspaces } from './ConnectedCollaboration'
 import { ApplicationShell,useNavigation,type View } from './ApplicationShell'
+import { Administration } from './Administration'
 import { Accountability } from './Accountability'
 import { useConnectedSearch } from './connectedSearch'
 import { Desk } from './Desk'
@@ -36,6 +37,12 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   })
   useEffect(()=>{try{localStorage.setItem(key+':completion',JSON.stringify(completion))}catch{/* Personal view settings only. */}},[key,completion])
   const [canCreate,setCanCreate]=useState(false)
+  const [admin,setAdmin]=useState(false)
+  useEffect(()=>{
+    let active=true
+    void db.rpc('task_admin',{}, {get:true}).then(({data})=>{if(active)setAdmin(data===true)})
+    return ()=>{active=false}
+  },[db,register])
   const workspaceTokens=useRef(new Map<string,string>())
   useEffect(()=>{
     let active=true
@@ -219,7 +226,7 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
   }
   const taskActions={update,nest,open:(id:string)=>showTask(id,'details'),
     discuss:(id:string)=>showTask(id,'discussion'),createWorkspace:canCreate?createWorkspace:undefined}
-  return <ApplicationShell view={route.view} navigate={view} identity={register.email} search={filters.search}
+  return <ApplicationShell admin={admin} view={route.view} navigate={view} identity={register.email} search={filters.search}
     setSearch={search=>setFilters(current=>({...current,search}))}
     searchResults={[
       ...findTasks(state,filters.search).map(task=>({id:task.id,label:task.text,open:()=>showTask(task.id,'details')})),
@@ -233,6 +240,8 @@ export default function ConnectedDesk({db,origin,register,reload,notice,status,r
       {referenceUndo.at(-1)?.after===pads&&<button type="button" onClick={undoReferences}>Undo notebook change</button>}</div>}>
     <div className={'application-body'+(canonical&&(route.view!=='My Work')?' panel-open':'')}>
     <div className="application-content">
+    {route.view==='Admin'&&(admin?<Administration db={db} email={register.email} reload={reload}/>:
+      <p role="status">Administrator access required.</p>)}
     <div className="workspace-view" hidden={route.view!=='Workspaces'}>
       <ConnectedWorkspaces db={db} email={register.email} selected={route.space} messageId={route.task?undefined:route.message} fileName={route.task?undefined:route.file}
         taskOpen={Boolean(canonical)} openThread={(task,message)=>{setPanel('discussion');navigate('Workspaces',{task,message,space:route.space})}}

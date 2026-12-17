@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Filters } from './Filters'
 import { TaskRows, type RowActions } from './TaskRows'
 import { constrain, deskHeight, usePadGesture, useTaskGesture } from './gestures'
-import { defaultCompletion, emptyFilter, id, taskTree, today, workspacesFor, type Destination, type Pad, type Rect, type State } from './model'
+import { defaultCompletion, emptyFilter, id, status, taskTree, today, workspacesFor, type Destination, type Pad, type Rect, type State } from './model'
 
 type DeskProps = {
   state: State; mobile: boolean; setState: (state: State) => void
@@ -23,6 +23,7 @@ export function layoutFor(pad: Pad, index: number, mobile: boolean, width: numbe
 export function Desk({ state, mobile, setState, commit, capture, actions, message }: DeskProps) {
   const desk = useRef<HTMLDivElement>(null)
   const name = useRef<HTMLInputElement>(null)
+  const restoreFocus = useRef<string | undefined>(undefined)
   const fields = useRef(new Map<string, HTMLTextAreaElement>())
   const pending = useRef('')
   const [now,setNow]=useState(Date.now)
@@ -52,6 +53,22 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
     const field = fields.current.get(pending.current)
     if (field) { field.focus({ preventScroll: true }); field.scrollIntoView({ block: 'nearest' }); pending.current = '' }
   }, [state.pads])
+
+  useEffect(() => {
+    if (!restoreFocus.current) return
+    const target = document.getElementById(restoreFocus.current)
+    if (target) target.focus({ preventScroll: true })
+    restoreFocus.current = undefined
+  }, [state.pads])
+
+  function minimise(pad: Pad, collapsed: boolean) {
+    restoreFocus.current = (collapsed ? 'restore-pad-' : 'minimise-pad-') + pad.id
+    commit({
+      ...state,
+      focus: undefined,
+      pads: state.pads.map(item => item.id === pad.id ? { ...item, collapsed } : item)
+    }, collapsed ? 'Notepad minimised.' : 'Notepad restored.')
+  }
 
   function update(pad: Pad, changes: Partial<Pad>, label: string) {
     commit({ ...state, pads: state.pads.map(item => item.id === pad.id ? { ...item, ...changes } : item) }, label)
@@ -135,7 +152,7 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
       <div className={'desk'+(state.focus?' focused':'')} ref={desk}>
         {!state.pads.length && <p className="empty-desk">Create a notepad to start writing.</p>}
         {state.pads.map((pad, index) => {
-          if (state.focus && state.focus !== pad.id) return null
+          if (pad.collapsed || (state.focus && state.focus !== pad.id)) return null
           const initial = layoutFor(pad, index, mobile, width)
           const rect = geometry.live?.pad === pad.id ? geometry.live.rect : initial
           const tree = taskTree(state, pad,now)
@@ -157,8 +174,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
             place(pad, constrain(resize ? { ...initial, w: initial.w + x, h: initial.h + y }
               : { ...initial, x: initial.x + x, y: initial.y + y }, width))
           }
-          return <section key={pad.id} aria-label={pad.name} className={'notepad'+(pad.collapsed?' collapsed':'')}
-            data-pad={pad.id} data-colour={pad.colour||'neutral'} style={{ ...padStyle(pad.colour),left: rect.x, top: rect.y, width: rect.w, height: pad.collapsed ? 48 : rect.h,
+          return <section key={pad.id} aria-label={pad.name} className="notepad"
+            data-pad={pad.id} data-colour={pad.colour||'neutral'} style={{ ...padStyle(pad.colour),left: rect.x, top: rect.y, width: rect.w, height: rect.h,
               zIndex: geometry.live?.pad===pad.id ? stacking.length+1 : stacking.indexOf(pad.id)+1 }}>
             <header className="pad-header" onPointerDown={event => {
               if (event.target instanceof Element && event.target.closest('input,button,summary')) return
@@ -170,8 +187,8 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 onBlur={event => { const label=event.currentTarget.value.trim(); if (label && label!==pad.name) update(pad,{name:label},'Notepad renamed.');else event.currentTarget.value=pad.name }}
                 onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();if(event.key==='Escape'){event.currentTarget.value=pad.name;event.currentTarget.blur()}}}/>
               <ColourPicker name={pad.name} colour={pad.colour||'neutral'} change={colour=>update(pad,{colour},'Notepad colour saved.')}/>
-              <button type="button" className="glyph" aria-label={(pad.collapsed?'Restore ':'Minimise ')+pad.name}
-                onClick={() => update(pad,{collapsed:!pad.collapsed},pad.collapsed?'Notepad restored.':'Notepad minimised.')}>{pad.collapsed?<Plus size={16}/>:<Minus size={16}/>}</button>
+              <button type="button" className="glyph" id={'minimise-pad-'+pad.id} aria-label={'Minimise '+pad.name}
+                onClick={() => minimise(pad,true)}><Minus size={16} aria-hidden="true"/></button>
               <button type="button" className="glyph" aria-label={(state.focus?'Restore desk from ':'Focus ')+pad.name}
                 onClick={() => setState({ ...state, focus: state.focus ? undefined : pad.id })}>{state.focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
               {pad.urgent&&<span className="chip priority-chip urgent" title="Urgent notebook" aria-label="Urgent notebook"><Flame size={14} aria-hidden="true"/></span>}
@@ -195,7 +212,6 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 </div>
               </details>
             </header>
-            {!pad.collapsed && <>
               <div className="pad-body" data-drop-pad={pad.id}>
                 {pad.planDate&&<p className="plan-date"><time dateTime={pad.planDate}>{new Date(pad.planDate+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time></p>}
                 <TaskRows state={state} pad={pad} tree={tree} actions={rowActions} dragging={!!movement.drag} editor={parent=>childFor[pad.id]===parent?writer(pad,parent):null}/>
@@ -208,17 +224,40 @@ export function Desk({ state, mobile, setState, commit, capture, actions, messag
                 <button type="button" className="resize" aria-label={'Resize '+pad.name} title="Drag or use arrow keys"
                   onPointerDown={event=>begin(event,'es')} onKeyDown={event=>keyboardMove(event,true)}>◢</button>
               </>}
-            </>}
           </section>
         })}
       </div>
     </div>
+    {state.pads.some(pad=>pad.collapsed)&&<div className="minimised-pads" aria-label="Minimised notepads" role="group">
+      {state.pads.filter(pad=>pad.collapsed).map(pad=><MinimisedPad key={pad.id} pad={pad} state={state}
+        restore={()=>minimise(pad,false)}/>)}
+    </div>}
     {movement.drag&&<>
       <div className="drag-ghost" style={{left:movement.drag.x+14,top:movement.drag.y+15}}>{movement.drag.mode==='link'?'Link':'Move'} · {movement.drag.text}</div>
       {movement.drag.hover&&<div className="insertion" style={{ left:movement.drag.hover.marker.x,top:movement.drag.hover.marker.y,
         width:movement.drag.hover.marker.w,height:movement.drag.hover.marker.h }}/>}
     </>}
   </>
+}
+
+function MinimisedPad({pad,state,restore}:{pad:Pad;state:State;restore:()=>void}){
+  const [dismissed,setDismissed]=useState(false)
+  const tasks=[...taskTree(state,pad).matched]
+    .map(key=>state.tasks[key]).filter(task=>status(state.tasks,task)==='Open'&&task.rawStatus!=='Cancelled')
+  const urgent=tasks.some(task=>task.priority==='Urgent')
+  const preview='pad-preview-'+pad.id
+  return <div className="minimised-pad" style={padStyle(pad.colour)}
+    onPointerEnter={()=>setDismissed(false)} onFocus={()=>setDismissed(false)}>
+    <button type="button" id={'restore-pad-'+pad.id} aria-label={'Restore '+pad.name}
+      aria-describedby={preview} onClick={restore} onKeyDown={event=>{if(event.key==='Escape')setDismissed(true)}}>
+      <span>{pad.name}</span><small>{tasks.length} open</small>
+      {urgent&&<Flame size={14} aria-label="Urgent actions" role="img"/>}
+    </button>
+    <div id={preview} className="minimised-preview" hidden={dismissed}>
+      {tasks.length?<ul>{tasks.slice(0,5).map(task=><li key={task.id}>{task.text}</li>)}</ul>:<p>No outstanding actions</p>}
+      {tasks.length>5&&<p>{tasks.length-5} more</p>}
+    </div>
+  </div>
 }
 
 function NewWorkspace({create,bind}:{create:(label:string)=>Promise<string>;bind:(id:string)=>void}){

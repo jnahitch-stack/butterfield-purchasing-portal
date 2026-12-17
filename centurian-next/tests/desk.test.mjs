@@ -211,7 +211,16 @@ try {
    assert.equal((await state(page)).pads[0].desktop.x,final.x-16)
    await harbour.getByRole('button',{name:'Minimise Harbour Retail'}).click()
    assert.equal(await harbour.locator('.pad-body').count(),0)
-   await harbour.getByRole('button',{name:'Restore Harbour Retail'}).click()
+   const restore=page.getByRole('button',{name:'Restore Harbour Retail'})
+   await restore.focus()
+   assert.equal(await page.locator('.minimised-preview').isVisible(),true)
+   await restore.press('Escape')
+   assert.equal(await page.locator('.minimised-preview').isVisible(),false)
+   await page.reload()
+   assert.equal(await harbour.count(),0)
+   await restore.press('Enter')
+   await harbour.waitFor()
+   assert.equal((await state(page)).pads[0].desktop.x,final.x-16)
    await harbour.getByRole('button',{name:'Focus Harbour Retail'}).click()
    assert.equal(await quotes.count(),0)
    await page.getByRole('button',{name:'Restore desk',exact:true}).click()
@@ -238,9 +247,9 @@ try {
    const title=pad.getByRole('textbox',{name:'Rename Site notes'})
    await title.fill('Field notes');await title.press('Enter')
    const renamed=notebook(page,'Field notes')
-   await renamed.getByRole('button',{name:'Minimise Field notes'}).click()
    const grip=renamed.getByRole('button',{name:'Move notepad Field notes'}),from=await center(grip)
    await gesture(page,grip,{x:from.x+820,y:from.y+5})
+   await renamed.getByRole('button',{name:'Minimise Field notes'}).click()
   })
   await t.test('real reorder, cancellation, cross-pad move, link and undo',async()=>{
    const handle=quotes.getByRole('button',{name:'Drag Call back about samples'})
@@ -495,6 +504,8 @@ try {
   const page=await pageFor({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const harbour=notebook(page,'Harbour Retail')
   if(output)await page.screenshot({path:output+'/after-mobile.png'})
+  await harbour.getByRole('button',{name:'Minimise Harbour Retail'}).tap()
+  await page.getByRole('button',{name:'Restore Harbour Retail'}).tap()
   await harbour.getByRole('button',{name:'Focus Harbour Retail'}).tap()
   await page.setViewportSize({width:320,height:760})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
@@ -518,6 +529,7 @@ try {
   const task={owner:staff,created_by:staff,personnel_id:null,description:'Original master',project:'Original job',
     project_id:null,department:'General',updated_at:'2026-12-14T08:00:00Z',status:'To do',priority:'Normal',due:null,activity_id:null,follows_programme:false,request_type:'Task'}
   let active=true
+  let admin=false
   let childStatus='To do'
   let childVisible=true
   const spaceTasks=[]
@@ -541,6 +553,8 @@ try {
     if(pathname==='/auth/v1/token')return route.fulfill({headers,json:{access_token:token,refresh_token:'staging-fixture-refresh',expires_in:3600,token_type:'bearer',user}})
     if(pathname==='/auth/v1/user')return route.fulfill({headers,json:user})
     if(pathname==='/auth/v1/logout')return route.fulfill({headers,status:204})
+    if(pathname==='/rest/v1/rpc/task_admin')return route.fulfill({headers,json:admin})
+    if(pathname==='/rest/v1/task_members'||pathname==='/rest/v1/task_types')return route.fulfill({headers,json:[]})
     if(pathname==='/rest/v1/rpc/company_user')return route.fulfill({headers,json:active})
     if(pathname==='/rest/v1/centurian_spaces')return route.fulfill({headers,json:[{id:'space-one',name:'Existing workspace'},{id:'space-two',name:'Other workspace'}]})
     if(pathname==='/rest/v1/centurian_space_tasks')return route.fulfill({headers,json:spaceTasks.map(task_id=>({task_id}))})
@@ -771,6 +785,16 @@ try {
   await primary.getByRole('button',{name:'Inbox',exact:true}).click()
   await page.getByRole('button',{name:'Task allocation · Task unavailable'}).waitFor()
   assert.equal(await state(page),null)
+  assert.equal(await primary.getByRole('button',{name:'Admin',exact:true}).count(),0)
+  await page.evaluate(()=>{history.pushState(null,'','?mode=staging&view=admin');window.dispatchEvent(new PopStateEvent('popstate'))})
+  await page.getByText('Administrator access required.',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('region',{name:'Administration'}).count(),0)
+  assert.equal(calls.some(([,path])=>path==='/rest/v1/task_members'),false)
+  admin=true
+  await page.getByRole('button',{name:'Refresh tasks'}).click()
+  await page.getByRole('heading',{name:'Users and permissions'}).waitFor()
+  assert.equal(await primary.getByRole('button',{name:'Admin',exact:true}).getAttribute('aria-current'),'page')
+  assert.equal(calls.some(([,path])=>path==='/rest/v1/task_members'),true)
   await page.close()
  })
  await test('staging adapter blocks the live project before sign-in or any outbound request',async()=>{
